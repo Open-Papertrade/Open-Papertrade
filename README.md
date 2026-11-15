@@ -327,6 +327,7 @@ python manage.py evaluate --hybrid --rerank --out results.json
 npm run dev                              # dev server with hot reload
 npm run build                            # production build
 npm run start                            # serve the production build
+npm run typecheck                        # check types without building
 ```
 
 ---
