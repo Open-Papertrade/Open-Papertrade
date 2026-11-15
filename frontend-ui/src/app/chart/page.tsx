@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import QuickSettings from "@/components/QuickSettings";
@@ -55,6 +55,14 @@ function saveLayout(symbol: string, layout: ChartLayout) {
 }
 
 export default function ChartPage() {
+  return (
+    <Suspense>
+      <ChartPageContent />
+    </Suspense>
+  );
+}
+
+function ChartPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
