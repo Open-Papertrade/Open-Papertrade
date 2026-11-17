@@ -102,4 +102,12 @@
     }
     .mobile-menu-panel .nav-link { min-height: 44px; font-size: var(--text-base); }
   }
+
+  /* Page heading. The one place Archivo runs wide. */
+  .page-title {
+    font-family: var(--font-display); font-stretch: 112.5%; font-weight: 600;
+    font-size: var(--text-2xl); line-height: 1.2; letter-spacing: -0.015em; color: var(--color-ink);
+    max-width: none; overflow-wrap: break-word; min-width: 0;
+  }
+  .page-sub { font-size: var(--text-sm); color: var(--color-muted); }
 }
