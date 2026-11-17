@@ -42,3 +42,64 @@
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
 }
+
+@layer components {
+  /* The shell: the sidebar beside the work; under 60rem a top bar over it. */
+  .app-shell { display: flex; height: 100%; min-height: 0; background: var(--color-paper); color: var(--color-ink); }
+  .app-main {
+    flex: 1; min-width: 0; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; gap: var(--space-lg);
+    padding: var(--space-lg) var(--gutter) var(--space-xl);
+  }
+  /* The column scrolls, so its children keep their height instead of being squeezed to fit. */
+  .app-main > * { flex-shrink: 0; }
+
+  .sidebar {
+    width: var(--sidebar-w); flex-shrink: 0; height: 100%;
+    display: flex; flex-direction: column; gap: var(--space-lg);
+    padding: var(--space-lg) var(--space-sm) var(--space-md);
+    background: var(--color-paper-2); border-right: 1px solid var(--color-rule);
+  }
+  .mobile-bar { display: none; }
+  .nav-list { display: flex; flex-direction: column; gap: var(--space-3xs); }
+  .nav-link {
+    position: relative; display: flex; align-items: center; gap: var(--space-sm);
+    min-height: 34px; padding: 0 var(--space-sm); border-radius: var(--radius-control);
+    font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); text-decoration: none;
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+  .nav-link svg { flex-shrink: 0; color: currentColor; }
+  .nav-link:hover { color: var(--color-ink); background: var(--color-paper-3); }
+  .nav-link[aria-current="page"] { color: var(--color-ink); background: var(--color-paper-3); }
+  .nav-link[aria-current="page"] svg { color: var(--color-accent); }
+
+  .wordmark { font-family: var(--font-outlier); font-weight: 500; font-size: var(--text-sm); letter-spacing: 0.07em; line-height: 1; white-space: nowrap; }
+  .wordmark-accent { color: var(--color-accent); }
+
+  @media (max-width: 60rem) {
+    .app-shell { flex-direction: column; height: auto; min-height: 100%; }
+    .app-main { overflow: visible; padding-top: var(--space-md); }
+    .sidebar { display: none; }
+    .mobile-bar {
+      /* Under the app's overlays (z-50), so dialogs opened on a phone cover the bar. */
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
+      min-height: var(--topbar-h); padding: 0 var(--gutter);
+      background: var(--color-paper-2); border-bottom: 1px solid var(--color-rule);
+    }
+    .mobile-menu > summary {
+      list-style: none; display: inline-flex; align-items: center; gap: var(--space-xs);
+      min-height: 40px; padding: 0 var(--space-sm); border-radius: var(--radius-control);
+      font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); cursor: pointer;
+    }
+    .mobile-menu > summary::-webkit-details-marker { display: none; }
+    .mobile-menu[open] > summary { background: var(--color-paper-3); }
+    .mobile-menu-panel {
+      position: absolute; left: 0; right: 0; top: 100%;
+      max-height: calc(100dvh - var(--topbar-h)); overflow: auto;
+      padding: var(--space-sm) var(--gutter) var(--space-lg);
+      background: var(--color-paper-2); border-bottom: 1px solid var(--color-rule);
+    }
+    .mobile-menu-panel .nav-link { min-height: 44px; font-size: var(--text-base); }
+  }
+}
