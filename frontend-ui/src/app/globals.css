@@ -121,4 +121,36 @@
   .panel-body { padding: var(--space-md); }
   /* A well is a recess one step below its panel: paper, no edge, so it never reads as a card inside a card. */
   .well { background: var(--color-paper); border-radius: var(--radius-control); }
+
+  /* Figures and labels. */
+  .label { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); line-height: 1.35; }
+  .figure-lg {
+    font-stretch: 112.5%; font-weight: 600; font-size: var(--text-2xl); line-height: 1.15;
+    letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--color-ink);
+  }
+  .figure { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ticker { font-weight: 600; color: var(--color-ink); }
+  .up { color: var(--color-up); }
+  .down { color: var(--color-down); }
+
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card);
+    clip-path: inset(0 round var(--radius-card));
+  }
+  .stat {
+    display: flex; flex-direction: column; gap: var(--space-2xs); min-width: 0;
+    padding: var(--space-md) var(--space-lg);
+    box-shadow: -1px 0 0 var(--color-rule), 0 -1px 0 var(--color-rule);
+  }
+  .stat .label { display: inline-flex; align-items: center; min-height: 20px; }
+  @media (min-width: 48rem) { .stat-strip { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); } }
+  @media (max-width: 40rem) {
+    .stat { padding: var(--space-sm) var(--space-md); }
+    .stat .figure-lg { font-size: var(--text-lg); }
+  }
+
+  /* Tiles inside a panel: no box per tile; hairlines split the set the way the stat strip does, with no edge of its own. */
+  .tile-grid { display: grid; clip-path: inset(0); }
+  .tile-grid > * { min-width: 0; box-shadow: -1px 0 0 var(--color-rule), 0 -1px 0 var(--color-rule); }
 }
