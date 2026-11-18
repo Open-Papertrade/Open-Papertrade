@@ -153,4 +153,28 @@
   /* Tiles inside a panel: no box per tile; hairlines split the set the way the stat strip does, with no edge of its own. */
   .tile-grid { display: grid; clip-path: inset(0); }
   .tile-grid > * { min-width: 0; box-shadow: -1px 0 0 var(--color-rule), 0 -1px 0 var(--color-rule); }
+
+  /* Buttons: one filled primary per screen; the rest outlined or plain. */
+  .btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs);
+    min-height: var(--control-h); padding: 0 var(--space-md); border: 1px solid transparent; border-radius: var(--radius-control);
+    font-size: var(--text-sm); font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none;
+    transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+  .btn::after { content: ""; position: absolute; inset: -4px 0; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: var(--color-accent); color: var(--color-accent-ink); }
+  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+  .btn-secondary { background: transparent; border-color: var(--color-rule-2); color: var(--color-ink); }
+  .btn-secondary:hover:not(:disabled) { background: var(--color-paper-3); border-color: var(--color-field); }
+  .btn-ghost { background: transparent; color: var(--color-ink-2); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-paper-3); color: var(--color-ink); }
+  .btn-danger { background: transparent; border-color: color-mix(in oklab, var(--color-down) 45%, transparent); color: var(--color-down); }
+  .btn-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--color-down) 12%, transparent); }
+  .btn-sm { min-height: var(--control-h-sm); padding: 0 var(--space-sm); font-size: var(--text-xs); }
+  .btn-sm::after { inset: -6px 0; }
+  .btn-icon { width: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0; }
+  .btn-icon::after { inset: -6px; }
+  .btn-block { width: 100%; }
 }
