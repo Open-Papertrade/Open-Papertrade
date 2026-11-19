@@ -2,6 +2,7 @@
 // hand-drawn canvases and exported images. Every value comes from tokens.css at runtime, converted
 // to rgb()/rgba() through a 1px canvas, so the oklch tokens work in any library and follow
 // html.light when the theme changes.
+import { useEffect, useState } from "react";
 
 const rgbaCache = new Map<string, [number, number, number, number]>();
 let probe: CanvasRenderingContext2D | null = null;
@@ -41,4 +42,61 @@ export function color(name: string, alpha = 1): string {
   const [r, g, b, a] = toRGBA(raw);
   const al = Math.round(a * alpha * 1000) / 1000;
   return al >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${al})`;
+}
+
+export interface ChartColors {
+  paper: string;
+  panel: string;
+  rule: string;
+  ruleStrong: string;
+  ink: string;
+  ink2: string;
+  muted: string;
+  accent: string;
+  accentArea: string;
+  accentFade: string;
+  up: string;
+  down: string;
+  upArea: string;
+  downArea: string;
+  /** Six series colours in fixed order: an accent-hue ramp, then neutrals. */
+  series: string[];
+}
+
+export function chartColors(): ChartColors {
+  return {
+    paper: color("paper"),
+    panel: color("paper-2"),
+    rule: color("rule"),
+    ruleStrong: color("rule-2"),
+    ink: color("ink"),
+    ink2: color("ink-2"),
+    muted: color("muted"),
+    accent: color("accent"),
+    accentArea: color("accent", 0.28),
+    accentFade: color("accent", 0.02),
+    up: color("up"),
+    down: color("down"),
+    upArea: color("up", 0.35),
+    downArea: color("down", 0.35),
+    series: [1, 2, 3, 4, 5, 6].map((i) => color(`series-${i}`)),
+  };
+}
+
+/** Calls back whenever html.light is toggled (PortfolioContext flips it). Returns an unsubscribe. */
+export function onThemeChange(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const observer = new MutationObserver(() => callback());
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
+/** The chart palette for the current mode; re-renders the caller when the mode changes. */
+export function useChartColors(): ChartColors | null {
+  const [colors, setColors] = useState<ChartColors | null>(null);
+  useEffect(() => {
+    setColors(chartColors());
+    return onThemeChange(() => setColors(chartColors()));
+  }, []);
+  return colors;
 }
