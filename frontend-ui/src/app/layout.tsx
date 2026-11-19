@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Archivo, DM_Mono } from "next/font/google";
 import { PortfolioProvider } from "@/context/PortfolioContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { AchievementToastProvider } from "@/components/AchievementToast";
@@ -6,6 +7,22 @@ import { XpToastProvider } from "@/components/XpToast";
 import { ToastProvider } from "@/components/Toast";
 import { APP_CONFIG } from "@/config/app";
 import "./globals.css";
+
+// Archivo carries every word and figure (its width axis sets page titles at 112.5);
+// DM Mono is kept for the OPEN PAPERTRADE wordmark only. Both are self-hosted at build time.
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
+  display: "swap",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: "500",
+  variable: "--font-dm-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: `Open Papertrade - Trading Dashboard`,
@@ -18,16 +35,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="h-full font-primary antialiased">
+    <html lang="en" className={`h-full ${archivo.variable} ${dmMono.variable}`}>
+      <body className="h-full antialiased">
         <AuthProvider>
           <ToastProvider>
             <AchievementToastProvider>
