@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Search, Plus, Download } from "lucide-react";
 import ConnectionStatus from "./ConnectionStatus";
 import SearchModal from "./SearchModal";
@@ -24,6 +26,7 @@ export default function PageHeader({
   extraActions,
 }: PageHeaderProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const pathname = usePathname();
 
   // Handle keyboard shortcut (Cmd+K or Ctrl+K)
   useEffect(() => {
@@ -40,45 +43,50 @@ export default function PageHeader({
 
   return (
     <>
-      <header className="flex items-start justify-between">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-4">
-            <h1 className="font-serif text-[38px] font-medium tracking-[-1px] text-[var(--text-primary)]">
-              {title}
-            </h1>
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="flex flex-col gap-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h1 className="page-title">{title}</h1>
             <ConnectionStatus />
           </div>
-          <p className="text-sm text-[var(--text-muted)]">{subtitle}</p>
+          <p className="page-sub">{subtitle}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <QuickSettings />
-          <div className="w-px h-6 bg-[var(--border-primary)]" />
+          <span className="w-px h-6 bg-rule mx-1 max-[60rem]:hidden" aria-hidden="true" />
           {extraActions}
-          {/* Search Button */}
+          {/* Search: Ctrl+K or Cmd+K opens it on any platform */}
           <button
+            type="button"
             onClick={() => setIsSearchOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--border-muted)] hover:bg-[var(--bg-muted)] transition-colors"
+            className="btn btn-secondary text-muted"
           >
-            <Search size={16} className="text-[var(--text-muted)]" />
-            <span className="text-[13px] text-[var(--text-dim)]">Search...</span>
-            <span className="font-mono text-[11px] text-[var(--text-dim)] ml-4">
-              ⌘K
-            </span>
+            <Search size={15} aria-hidden="true" />
+            <span className="font-medium">Search…</span>
+            <kbd className="ml-3">Ctrl K</kbd>
           </button>
-          {/* Primary Button */}
-          <button
-            onClick={onPrimaryClick}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-secondary)] transition-colors"
-          >
-            {primaryButtonIcon === "plus" ? (
-              <Plus size={16} className="text-white" />
-            ) : (
-              <Download size={16} className="text-white" />
-            )}
-            <span className="text-[13px] font-medium text-white">
+          {/* Pages that pass no handler get the dashboard's behaviour: New Trade opens /trade, as a
+              secondary so it never competes with the page's own primary. On /trade itself the order
+              ticket is the action, so the header adds none. */}
+          {onPrimaryClick ? (
+            <button type="button" onClick={onPrimaryClick} className="btn btn-primary">
+              {primaryButtonIcon === "plus" ? (
+                <Plus size={16} aria-hidden="true" />
+              ) : (
+                <Download size={16} aria-hidden="true" />
+              )}
               {primaryButtonText}
-            </span>
-          </button>
+            </button>
+          ) : pathname.startsWith("/trade") && !pathname.startsWith("/trader") ? null : (
+            <Link href="/trade" className="btn btn-secondary">
+              {primaryButtonIcon === "plus" ? (
+                <Plus size={16} aria-hidden="true" />
+              ) : (
+                <Download size={16} aria-hidden="true" />
+              )}
+              {primaryButtonText}
+            </Link>
+          )}
         </div>
       </header>
 
