@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 interface MetricCardProps {
   label: string;
@@ -19,58 +19,32 @@ export default function MetricCard({
   change,
   changeLabel,
   subtext,
-  valueColor = "var(--text-primary)",
+  valueColor = "var(--color-ink)",
   showLiveBadge = false,
   isPositive = true,
 }: MetricCardProps) {
+  const Arrow = isPositive ? ArrowUp : ArrowDown;
   return (
-    <div className="flex-1 bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium tracking-[0.5px] text-[var(--text-muted)]">
-          {label}
-        </span>
-        {showLiveBadge && (
-          <div className="flex items-center gap-1.5">
-            <div
-              className="w-1.5 h-1.5 rounded-full bg-[var(--accent-green)]"
-              style={{
-                boxShadow: "0 0 8px rgba(34, 197, 94, 0.5)",
-              }}
-            />
-            <span className="text-[10px] font-medium text-[var(--accent-green)]">
-              Live
-            </span>
-          </div>
-        )}
+    <div className="stat">
+      <div className="flex items-center justify-between gap-2">
+        <span className="label">{label}</span>
+        {showLiveBadge && <span className="tag tag-accent">Live</span>}
       </div>
 
-      {/* Value */}
-      <span
-        className="font-mono text-[32px] font-medium tracking-[-1px]"
-        style={{ color: valueColor }}
-      >
+      <span className="figure-lg" style={{ color: valueColor }}>
         {value}
       </span>
 
-      {/* Change or Subtext */}
       {change ? (
-        <div className="flex items-center gap-1.5">
-          <ArrowUp
-            size={14}
-            className={isPositive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}
-          />
-          <span
-            className={`text-xs font-medium ${
-              isPositive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
-            }`}
-          >
+        <div className={`flex items-center gap-1 text-xs font-medium ${isPositive ? "up" : "down"}`}>
+          <Arrow size={13} aria-hidden="true" />
+          <span className="tabular-nums">
             {change}
             {changeLabel && ` ${changeLabel}`}
           </span>
         </div>
       ) : subtext ? (
-        <span className="text-xs text-[var(--text-dim)]">{subtext}</span>
+        <span className="text-xs text-muted">{subtext}</span>
       ) : null}
     </div>
   );
