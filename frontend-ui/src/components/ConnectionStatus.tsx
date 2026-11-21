@@ -8,40 +8,25 @@ export default function ConnectionStatus() {
   const { isLoading, error, lastUpdated, refreshPrices } = usePortfolio();
 
   return (
-    <div className="flex items-center gap-3">
-      {/* Status indicator */}
-      <div className="flex items-center gap-2">
-        <div
-          className={`w-2 h-2 rounded-full ${
-            error
-              ? "bg-[var(--accent-red)]"
-              : isLoading
-              ? "bg-[var(--accent-primary)] animate-pulse"
-              : "bg-[var(--accent-green)]"
-          }`}
-        />
-        <span className="text-[11px] text-[var(--text-muted)]">
-          {error
-            ? "Offline"
-            : isLoading
-            ? "Updating..."
-            : lastUpdated
-            ? `Updated ${formatTime(lastUpdated)}`
-            : "Live"}
-        </span>
-      </div>
-
-      {/* Refresh button */}
+    <div className="flex items-center gap-1">
+      <span role="status" className={`text-xs font-medium ${error ? "text-down" : "text-muted"}`}>
+        {error
+          ? "Offline"
+          : isLoading
+          ? "Updating..."
+          : lastUpdated
+          ? `Updated ${formatTime(lastUpdated)}`
+          : "Live"}
+      </span>
       <button
+        type="button"
         onClick={() => refreshPrices()}
         disabled={isLoading}
-        className="p-1.5 rounded-md hover:bg-[var(--bg-muted)] transition-colors disabled:opacity-50"
+        className="btn btn-ghost btn-icon"
         title="Refresh prices"
+        aria-label="Refresh prices"
       >
-        <RefreshCw
-          size={14}
-          className={`text-[var(--text-muted)] ${isLoading ? "animate-spin" : ""}`}
-        />
+        <RefreshCw size={14} aria-hidden="true" className={isLoading ? "animate-spin" : ""} />
       </button>
     </div>
   );
