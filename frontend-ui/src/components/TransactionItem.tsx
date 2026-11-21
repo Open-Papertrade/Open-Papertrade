@@ -10,6 +10,7 @@ interface TransactionItemProps {
   isBuy: boolean;
 }
 
+// One row in a list of transactions; sits inside a panel, so it carries a hairline, not a card.
 export default function TransactionItem({
   title,
   time,
@@ -18,42 +19,28 @@ export default function TransactionItem({
   isBuy,
 }: TransactionItemProps) {
   return (
-    <div className="flex items-center gap-3.5 bg-[var(--bg-card-inner)] rounded-[10px] p-4 border border-[var(--border-primary)]">
+    <div className="list-row">
       {/* Icon */}
-      <div className="w-10 h-10 rounded-lg bg-[var(--bg-muted)] flex items-center justify-center">
-        {isBuy ? (
-          <ArrowUpRight size={18} className="text-[var(--accent-green)]" />
-        ) : (
-          <ArrowDownLeft size={18} className="text-[var(--accent-red)]" />
-        )}
-      </div>
+      {isBuy ? (
+        <ArrowUpRight size={16} aria-hidden="true" className="text-muted shrink-0" />
+      ) : (
+        <ArrowDownLeft size={16} aria-hidden="true" className="text-muted shrink-0" />
+      )}
 
       {/* Info */}
-      <div className="flex flex-col gap-1 flex-1">
-        <span className="text-sm font-medium text-[var(--text-primary)]">
+      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+        <span className="text-sm font-medium text-ink truncate">
           {title}
         </span>
-        <span className="text-xs text-[var(--text-muted)]">{time}</span>
+        <span className="text-xs text-muted tabular-nums">{time}</span>
       </div>
 
       {/* Amount and Badge */}
       <div className="flex flex-col items-end gap-1">
-        <span
-          className="px-2.5 py-1 rounded-full text-[10px] font-medium"
-          style={{
-            backgroundColor: isBuy
-              ? "rgba(34, 197, 94, 0.1)"
-              : "rgba(255, 92, 0, 0.1)",
-            color: isBuy ? "var(--accent-green)" : "var(--accent-primary)",
-          }}
-        >
+        <span className="tag">
           {badgeText}
         </span>
-        <span
-          className={`font-mono text-sm font-medium ${
-            isBuy ? "text-[var(--accent-green)]" : "text-[#ADADB0]"
-          }`}
-        >
+        <span className="text-sm font-medium tabular-nums text-ink">
           {amount}
         </span>
       </div>
