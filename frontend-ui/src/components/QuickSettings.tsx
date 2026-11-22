@@ -18,9 +18,9 @@ const CURRENCIES: { code: string; name: string }[] = [
   { code: "SGD", name: "Singapore Dollar" },
 ];
 
-const MARKETS: { code: string; name: string; flag: string }[] = [
-  { code: "US", name: "United States", flag: "🇺🇸" },
-  { code: "IN", name: "India", flag: "🇮🇳" },
+const MARKETS: { code: string; name: string }[] = [
+  { code: "US", name: "United States" },
+  { code: "IN", name: "India" },
 ];
 
 const THEMES: { code: "DARK" | "LIGHT" | "AUTO"; label: string; icon: typeof Moon }[] = [
@@ -50,39 +50,46 @@ export default function QuickSettings() {
   const marketMeta = MARKETS.find((m) => m.code === market) ?? MARKETS[0];
   const currencySymbol = CURRENCY_SYMBOLS[currency] ?? currency;
 
+  const trigger = "btn btn-secondary btn-sm gap-1.5 text-ink-2";
+  const menu = "popover absolute top-full right-0 mt-1 p-1 z-50";
+
   return (
     <div ref={containerRef} className="flex items-center gap-1">
       {/* Theme */}
       <div className="relative">
         <button
+          type="button"
           onClick={() => setOpenMenu(openMenu === "theme" ? null : "theme")}
           title="Theme"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)]/40 transition-all"
+          aria-haspopup="menu"
+          aria-expanded={openMenu === "theme"}
+          className={trigger}
         >
-          <ThemeIcon size={14} />
-          <span className="text-[11px] font-semibold hidden md:inline">{themeMeta.label}</span>
-          <ChevronDown size={10} className="opacity-50" />
+          <ThemeIcon size={14} aria-hidden="true" />
+          <span className="hidden md:inline">{themeMeta.label}</span>
+          <ChevronDown size={12} aria-hidden="true" className="text-muted" />
         </button>
         {openMenu === "theme" && (
-          <div className="absolute top-full right-0 mt-1 w-36 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg shadow-2xl z-50 py-1">
+          <div role="menu" className={`${menu} w-36`}>
             {THEMES.map(({ code, label, icon: Icon }) => {
               const active = theme === code;
               return (
                 <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
                   key={code}
                   onClick={() => {
                     applyTheme(code);
                     setOpenMenu(null);
                   }}
-                  className={`flex items-center justify-between w-full px-3 py-2 text-left hover:bg-[var(--bg-muted)] transition-colors ${
-                    active ? "bg-[var(--bg-muted)]/50" : ""
-                  }`}
+                  className="menu-item justify-between"
                 >
-                  <span className="flex items-center gap-2 text-xs text-[var(--text-primary)]">
-                    <Icon size={12} />
+                  <span className="flex items-center gap-2">
+                    <Icon size={14} aria-hidden="true" />
                     {label}
                   </span>
-                  {active && <Check size={12} className="text-[var(--accent-primary)]" />}
+                  {active && <Check size={14} aria-hidden="true" className="text-accent" />}
                 </button>
               );
             })}
@@ -93,36 +100,38 @@ export default function QuickSettings() {
       {/* Market */}
       <div className="relative">
         <button
+          type="button"
           onClick={() => setOpenMenu(openMenu === "market" ? null : "market")}
           title="Market"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)]/40 transition-all"
+          aria-haspopup="menu"
+          aria-expanded={openMenu === "market"}
+          className={trigger}
         >
-          <span className="text-sm leading-none">{marketMeta.flag}</span>
-          <span className="text-[11px] font-semibold text-[var(--text-primary)]">
-            {marketMeta.code}
-          </span>
-          <ChevronDown size={10} className="opacity-50" />
+          <Globe2 size={14} aria-hidden="true" />
+          <span className="text-ink">{marketMeta.code}</span>
+          <ChevronDown size={12} aria-hidden="true" className="text-muted" />
         </button>
         {openMenu === "market" && (
-          <div className="absolute top-full right-0 mt-1 w-44 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg shadow-2xl z-50 py-1">
+          <div role="menu" className={`${menu} w-48`}>
             {MARKETS.map((m) => {
               const active = market === m.code;
               return (
                 <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
                   key={m.code}
                   onClick={() => {
                     void setMarket(m.code);
                     setOpenMenu(null);
                   }}
-                  className={`flex items-center justify-between w-full px-3 py-2 text-left hover:bg-[var(--bg-muted)] transition-colors ${
-                    active ? "bg-[var(--bg-muted)]/50" : ""
-                  }`}
+                  className="menu-item justify-between"
                 >
                   <span className="flex items-center gap-2">
-                    <span className="text-base leading-none">{m.flag}</span>
-                    <span className="text-xs text-[var(--text-primary)]">{m.name}</span>
+                    <span className="w-6 text-xs font-semibold text-muted">{m.code}</span>
+                    {m.name}
                   </span>
-                  {active && <Check size={12} className="text-[var(--accent-primary)]" />}
+                  {active && <Check size={14} aria-hidden="true" className="text-accent" />}
                 </button>
               );
             })}
@@ -133,44 +142,42 @@ export default function QuickSettings() {
       {/* Currency */}
       <div className="relative">
         <button
+          type="button"
           onClick={() => setOpenMenu(openMenu === "currency" ? null : "currency")}
           title="Currency"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)]/40 transition-all"
+          aria-haspopup="menu"
+          aria-expanded={openMenu === "currency"}
+          className={trigger}
         >
-          <span className="font-mono text-[13px] font-bold text-[var(--text-primary)] leading-none">
-            {currencySymbol.trim() || "$"}
-          </span>
-          <span className="text-[11px] font-semibold">{currency}</span>
-          <ChevronDown size={10} className="opacity-50" />
+          <span className="font-bold text-ink leading-none">{currencySymbol.trim() || "$"}</span>
+          <span>{currency}</span>
+          <ChevronDown size={12} aria-hidden="true" className="text-muted" />
         </button>
         {openMenu === "currency" && (
-          <div className="absolute top-full right-0 mt-1 w-52 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg shadow-2xl z-50 py-1 max-h-80 overflow-auto">
+          <div role="menu" className={`${menu} w-56 max-h-80 overflow-auto`}>
             {CURRENCIES.map((c) => {
               const active = currency === c.code;
               const sym = CURRENCY_SYMBOLS[c.code] ?? c.code;
               return (
                 <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
                   key={c.code}
                   onClick={() => {
                     void setCurrency(c.code);
                     setOpenMenu(null);
                   }}
-                  className={`flex items-center justify-between w-full px-3 py-2 text-left hover:bg-[var(--bg-muted)] transition-colors ${
-                    active ? "bg-[var(--bg-muted)]/50" : ""
-                  }`}
+                  className="menu-item justify-between min-h-11"
                 >
                   <span className="flex items-center gap-2.5">
-                    <span className="font-mono text-sm font-bold text-[var(--accent-primary)] w-6 inline-block">
-                      {sym.trim() || c.code}
-                    </span>
+                    <span className="w-6 text-sm font-semibold text-muted">{sym.trim() || c.code}</span>
                     <span className="flex flex-col">
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        {c.code}
-                      </span>
-                      <span className="text-[10px] text-[var(--text-dim)]">{c.name}</span>
+                      <span className="text-sm font-semibold text-ink">{c.code}</span>
+                      <span className="text-xs text-muted">{c.name}</span>
                     </span>
                   </span>
-                  {active && <Check size={12} className="text-[var(--accent-primary)]" />}
+                  {active && <Check size={14} aria-hidden="true" className="text-accent" />}
                 </button>
               );
             })}
