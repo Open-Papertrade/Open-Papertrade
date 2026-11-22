@@ -135,110 +135,93 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4">
       {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0 scrim" onClick={onClose} />
 
       {/* Modal */}
-      <div className="relative w-full max-w-xl bg-[var(--bg-sidebar)] rounded-xl border border-[var(--border-primary)] shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label="Search symbols" className="dialog relative w-full max-w-xl overflow-hidden">
         {/* Search Input */}
-        <div className="flex items-center gap-3 px-4 py-4 border-b border-[var(--border-primary)]">
-          <Search size={20} className="text-[var(--text-muted)]" />
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-rule">
+          <Search size={18} aria-hidden="true" className="text-muted shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name or symbol (e.g., Apple, AAPL, Reliance)"
-            className="flex-1 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            aria-label="Search by name or symbol"
+            className="flex-1 min-w-0 min-h-10 bg-transparent text-base text-ink placeholder:text-muted rounded-sm"
           />
           {query && (
             <button
+              type="button"
               onClick={() => setQuery("")}
-              className="p-1 hover:bg-[var(--bg-muted)] rounded"
+              className="btn btn-ghost btn-icon"
+              aria-label="Clear search"
             >
-              <X size={16} className="text-[var(--text-muted)]" />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
-          <span className="text-[11px] text-[var(--text-dim)] font-mono">ESC</span>
+          <kbd>Esc</kbd>
         </div>
 
         {/* Results */}
         <div className="max-h-[400px] overflow-auto">
           {isSearching ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="w-6 h-6 border-2 border-[var(--accent-primary)] border-t-transparent rounded-full animate-spin" />
+            <div className="flex items-center justify-center py-12" role="status" aria-label="Searching">
+              <div className="w-6 h-6 border-2 border-rule-2 border-t-accent rounded-full animate-spin" />
             </div>
           ) : activeTab === "search" && results.length > 0 ? (
             <div className="py-2">
               <div className="px-4 py-2">
-                <span className="text-[10px] font-bold tracking-[1px] text-[var(--text-muted)]">
-                  SEARCH RESULTS
-                </span>
+                <span className="label">Search results</span>
               </div>
               {results.map((result) => {
                 const quote = quotes[result.symbol];
                 return (
                   <div
                     key={`${result.symbol}-${result.exchange || ''}`}
-                    className="flex items-center gap-4 px-4 py-3 hover:bg-[var(--bg-muted)] cursor-pointer group"
+                    className="flex items-center gap-4 px-4 py-2.5 hover:bg-paper-3 cursor-pointer group transition-colors"
                   >
-                    <div className="flex-1" onClick={() => handleTrade(result.symbol)}>
+                    <div className="flex-1 min-w-0" onClick={() => handleTrade(result.symbol)}>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
-                          {result.symbol}
-                        </span>
-                        {result.exchangeDisplay && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]">
-                            {result.exchangeDisplay}
-                          </span>
-                        )}
-                        {result.type && result.type !== "EQUITY" && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-dim)]">
-                            {result.type}
-                          </span>
-                        )}
+                        <span className="ticker text-sm">{result.symbol}</span>
+                        {result.exchangeDisplay && <span className="tag">{result.exchangeDisplay}</span>}
+                        {result.type && result.type !== "EQUITY" && <span className="tag">{result.type}</span>}
                       </div>
-                      <span className="text-xs text-[var(--text-muted)] line-clamp-1">
-                        {result.name}
-                      </span>
+                      <span className="text-xs text-muted line-clamp-1">{result.name}</span>
                     </div>
                     {quote && (
-                      <div className="text-right">
-                        <div className="font-mono text-sm text-[var(--text-primary)]">
-                          {formatCurrency(quote.price)}
-                        </div>
-                        <div className={`font-mono text-xs ${
-                          quote.changePercent >= 0
-                            ? "text-[var(--accent-green)]"
-                            : "text-[var(--accent-red)]"
-                        }`}>
+                      <div className="text-right tabular-nums">
+                        <div className="text-sm text-ink">{formatCurrency(quote.price)}</div>
+                        <div className={`text-xs ${quote.changePercent >= 0 ? "up" : "down"}`}>
                           {formatPercent(quote.changePercent)}
                         </div>
                       </div>
                     )}
-                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       {!isInWatchlist(result.symbol) && (
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleAddToWatchlist(result.symbol);
                           }}
-                          className="p-1.5 rounded-md hover:bg-[var(--bg-hover)] transition-colors"
+                          className="btn btn-ghost btn-icon"
                           title="Add to watchlist"
+                          aria-label={`Add ${result.symbol} to watchlist`}
                         >
-                          <Star size={14} className="text-[var(--text-muted)]" />
+                          <Star size={14} aria-hidden="true" />
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleTrade(result.symbol);
                         }}
-                        className="px-2 py-1 rounded text-[10px] font-semibold bg-[var(--accent-primary)] text-white"
+                        className="btn btn-secondary btn-sm"
                       >
                         Trade
                       </button>
@@ -248,74 +231,59 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
               })}
             </div>
           ) : activeTab === "search" && query && results.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <Search size={32} className="text-[var(--text-dim)] mb-3" />
-              <span className="text-sm text-[var(--text-muted)]">
-                No results found for "{query}"
-              </span>
-              <span className="text-xs text-[var(--text-dim)] mt-1">
-                Try a different symbol or company name
-              </span>
+            <div className="empty">
+              <Search size={28} aria-hidden="true" className="text-muted mb-1" />
+              <span className="empty-title">No results found for &ldquo;{query}&rdquo;</span>
+              <span className="text-xs text-muted">Try a different symbol or company name</span>
             </div>
           ) : (
             <div className="py-2">
               <div className="px-4 py-2">
-                <span className="text-[10px] font-bold tracking-[1px] text-[var(--text-muted)]">
-                  POPULAR
-                </span>
+                <span className="label">Popular</span>
               </div>
               {popularStocks.map((stock) => (
                 <div
                   key={stock.symbol}
                   onClick={() => handleTrade(stock.symbol)}
-                  className="flex items-center gap-4 px-4 py-3 hover:bg-[var(--bg-muted)] cursor-pointer group"
+                  className="flex items-center gap-4 px-4 py-2.5 hover:bg-paper-3 cursor-pointer group transition-colors"
                 >
-                  <TrendingUp size={16} className="text-[var(--text-dim)]" />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
-                        {stock.symbol}
-                      </span>
-                    </div>
-                    <span className="text-xs text-[var(--text-muted)]">
-                      {stock.name}
-                    </span>
+                  <TrendingUp size={16} aria-hidden="true" className="text-muted shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <span className="ticker text-sm">{stock.symbol}</span>
+                    <span className="block text-xs text-muted truncate">{stock.name}</span>
                   </div>
-                  <div className="text-right">
-                    <div className="font-mono text-sm text-[var(--text-primary)]">
-                      {formatCurrency(stock.price)}
-                    </div>
-                    <div className={`font-mono text-xs ${
-                      stock.changePercent >= 0
-                        ? "text-[var(--accent-green)]"
-                        : "text-[var(--accent-red)]"
-                    }`}>
+                  <div className="text-right tabular-nums">
+                    <div className="text-sm text-ink">{formatCurrency(stock.price)}</div>
+                    <div className={`text-xs ${stock.changePercent >= 0 ? "up" : "down"}`}>
                       {formatPercent(stock.changePercent)}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {!isInWatchlist(stock.symbol) && (
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                      {!isInWatchlist(stock.symbol) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAddToWatchlist(stock.symbol);
+                          }}
+                          className="btn btn-ghost btn-icon"
+                          title="Add to watchlist"
+                          aria-label={`Add ${stock.symbol} to watchlist`}
+                        >
+                          <Star size={14} aria-hidden="true" />
+                        </button>
+                      )}
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleAddToWatchlist(stock.symbol);
+                          handleTrade(stock.symbol);
                         }}
-                        className="p-1.5 rounded-md hover:bg-[var(--bg-hover)] transition-colors"
-                        title="Add to watchlist"
+                        className="btn btn-secondary btn-sm"
                       >
-                        <Star size={14} className="text-[var(--text-muted)]" />
+                        Trade
                       </button>
-                    )}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleTrade(stock.symbol);
-                      }}
-                      className="px-2 py-1 rounded text-[10px] font-semibold bg-[var(--accent-primary)] text-white"
-                    >
-                      Trade
-                    </button>
-                  </div>
+                    </div>
                 </div>
               ))}
             </div>
@@ -323,20 +291,9 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-primary)] bg-[var(--bg-card)]">
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] px-2 py-1 rounded-full bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium">
-              {market === 'IN' ? '🇮🇳 India' : '🇺🇸 US'} Market
-            </span>
-            <span className="text-[11px] text-[var(--text-dim)]">
-              Search by name or symbol
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[var(--text-dim)]">
-              <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-muted)] font-mono">↵</kbd> to trade
-            </span>
-          </div>
+        <div className="flex items-center gap-2 px-4 py-2.5 border-t border-rule bg-paper">
+          <span className="tag">{market === 'IN' ? 'India' : 'US'} market</span>
+          <span className="text-xs text-muted">Search by name or symbol</span>
         </div>
       </div>
     </div>
