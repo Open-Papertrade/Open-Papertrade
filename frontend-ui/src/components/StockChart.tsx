@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, BarChart3, LineChart, AreaChart } from "lucide-react";
 import { stockAPI, HistoricalBar, TimeRange } from "@/lib/api";
+import { chartColors, onThemeChange, token, type ChartColors } from "@/lib/theme";
 import {
   createChart,
   IChartApi,
@@ -22,6 +23,38 @@ import {
 type ChartType = "candlestick" | "line" | "area";
 
 const TIME_RANGES: TimeRange[] = ["1D", "1W", "1M", "6M", "1Y", "5Y"];
+
+// Every colour the chart draws comes from the design tokens (src/lib/theme.ts), so the
+// same chart reads in dark and light mode. These are re-applied when html.light flips.
+const chromeColors = (c: ChartColors) => ({
+  layout: { textColor: c.muted },
+  grid: { vertLines: { color: c.rule }, horzLines: { color: c.rule } },
+  crosshair: {
+    vertLine: { color: c.muted, labelBackgroundColor: c.ruleStrong },
+    horzLine: { color: c.muted, labelBackgroundColor: c.ruleStrong },
+  },
+});
+
+const candleColors = (c: ChartColors) => ({
+  upColor: c.up,
+  downColor: c.down,
+  borderUpColor: c.up,
+  borderDownColor: c.down,
+  wickUpColor: c.up,
+  wickDownColor: c.down,
+});
+
+const lineColors = (c: ChartColors) => ({
+  color: c.accent,
+  crosshairMarkerBackgroundColor: c.accent,
+});
+
+const areaColors = (c: ChartColors) => ({
+  topColor: c.accentArea,
+  bottomColor: c.accentFade,
+  lineColor: c.accent,
+  crosshairMarkerBackgroundColor: c.accent,
+});
 
 interface StockChartProps {
   symbol: string;
@@ -78,23 +111,25 @@ export default function StockChart({ symbol }: StockChartProps) {
     // Intraday bars have pure-digit Unix timestamps; daily bars have "YYYY-MM-DD" strings.
     const isIntraday = bars.length > 0 && /^\d+$/.test(bars[0].time);
 
+    const colors = chartColors();
+
     const chart = createChart(container, {
       width: container.clientWidth,
       height: 420,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "rgba(255, 255, 255, 0.5)",
-        fontFamily: "'DM Mono', monospace",
-        fontSize: 11,
+        textColor: colors.muted,
+        fontFamily: token("--font-body") || getComputedStyle(container).fontFamily,
+        fontSize: 12,
       },
       grid: {
-        vertLines: { color: "rgba(255, 255, 255, 0.04)" },
-        horzLines: { color: "rgba(255, 255, 255, 0.04)" },
+        vertLines: { color: colors.rule },
+        horzLines: { color: colors.rule },
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: 2 },
-        horzLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: 2 },
+        vertLine: { color: colors.muted, width: 1, style: 2, labelBackgroundColor: colors.ruleStrong },
+        horzLine: { color: colors.muted, width: 1, style: 2, labelBackgroundColor: colors.ruleStrong },
       },
       rightPriceScale: {
         borderVisible: false,
@@ -118,15 +153,11 @@ export default function StockChart({ symbol }: StockChartProps) {
       return bar.time as Time;
     };
 
+    // Recolours the series in place; set per chart type below.
+    let recolorSeries: (c: ChartColors) => void;
+
     if (chartType === "candlestick") {
-      const series = chart.addSeries(CandlestickSeries, {
-        upColor: "#22C55E",
-        downColor: "#EF4444",
-        borderUpColor: "#22C55E",
-        borderDownColor: "#EF4444",
-        wickUpColor: "#22C55E",
-        wickDownColor: "#EF4444",
-      });
+      const series = chart.addSeries(CandlestickSeries, candleColors(colors));
       const data: CandlestickData[] = bars.map((bar) => ({
         time: formatTime(bar),
         open: bar.open,
@@ -136,13 +167,13 @@ export default function StockChart({ symbol }: StockChartProps) {
       }));
       series.setData(data);
       seriesRef.current = series;
+      recolorSeries = (c) => series.applyOptions(candleColors(c));
     } else if (chartType === "line") {
       const series = chart.addSeries(LineSeries, {
-        color: "#FF5C00",
+        ...lineColors(colors),
         lineWidth: 2,
         crosshairMarkerVisible: true,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBackgroundColor: "#FF5C00",
       });
       const data: LineData[] = bars.map((bar) => ({
         time: formatTime(bar),
@@ -150,15 +181,13 @@ export default function StockChart({ symbol }: StockChartProps) {
       }));
       series.setData(data);
       seriesRef.current = series;
+      recolorSeries = (c) => series.applyOptions(lineColors(c));
     } else {
       const series = chart.addSeries(AreaSeries, {
-        topColor: "rgba(255, 92, 0, 0.4)",
-        bottomColor: "rgba(255, 92, 0, 0.02)",
-        lineColor: "#FF5C00",
+        ...areaColors(colors),
         lineWidth: 2,
         crosshairMarkerVisible: true,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBackgroundColor: "#FF5C00",
       });
       const data: AreaData[] = bars.map((bar) => ({
         time: formatTime(bar),
@@ -166,9 +195,17 @@ export default function StockChart({ symbol }: StockChartProps) {
       }));
       series.setData(data);
       seriesRef.current = series;
+      recolorSeries = (c) => series.applyOptions(areaColors(c));
     }
 
     chart.timeScale().fitContent();
+
+    // Theme flip: re-read the tokens and recolour without rebuilding, so zoom and scroll survive.
+    const stopThemeWatch = onThemeChange(() => {
+      const next = chartColors();
+      chart.applyOptions(chromeColors(next));
+      recolorSeries(next);
+    });
 
     // Responsive resize
     const resizeObserver = new ResizeObserver((entries) => {
@@ -180,6 +217,7 @@ export default function StockChart({ symbol }: StockChartProps) {
     resizeObserver.observe(container);
 
     return () => {
+      stopThemeWatch();
       resizeObserver.disconnect();
       chart.remove();
       chartRef.current = null;
@@ -188,20 +226,18 @@ export default function StockChart({ symbol }: StockChartProps) {
   }, [bars, chartType]);
 
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] overflow-hidden shrink-0">
+    <div className="panel overflow-hidden shrink-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border-primary)]">
+      <div className="panel-head flex-wrap gap-y-2">
         {/* Time range buttons */}
-        <div className="flex gap-1">
+        <div className="seg" role="group" aria-label="Time range">
           {TIME_RANGES.map((range) => (
             <button
+              type="button"
               key={range}
               onClick={() => setTimeRange(range)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                timeRange === range
-                  ? "bg-[var(--accent-primary)] text-black"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
-              }`}
+              aria-pressed={timeRange === range}
+              className={`seg-item px-2 sm:px-3 tabular-nums focus-visible:z-10 ${timeRange === range ? "is-active" : ""}`}
             >
               {range}
             </button>
@@ -209,39 +245,36 @@ export default function StockChart({ symbol }: StockChartProps) {
         </div>
 
         {/* Chart type toggle */}
-        <div className="flex gap-1">
+        <div className="seg ml-auto" role="group" aria-label="Chart type">
           <button
+            type="button"
             onClick={() => setChartType("candlestick")}
             title="Candlestick"
-            className={`p-1.5 rounded-md transition-all ${
-              chartType === "candlestick"
-                ? "bg-[var(--bg-muted)] text-[var(--accent-primary)]"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
+            aria-label="Candlestick"
+            aria-pressed={chartType === "candlestick"}
+            className={`seg-item px-1.5 sm:px-2 focus-visible:z-10 ${chartType === "candlestick" ? "is-active" : ""}`}
           >
-            <BarChart3 size={16} />
+            <BarChart3 size={16} aria-hidden="true" />
           </button>
           <button
+            type="button"
             onClick={() => setChartType("line")}
             title="Line"
-            className={`p-1.5 rounded-md transition-all ${
-              chartType === "line"
-                ? "bg-[var(--bg-muted)] text-[var(--accent-primary)]"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
+            aria-label="Line"
+            aria-pressed={chartType === "line"}
+            className={`seg-item px-1.5 sm:px-2 focus-visible:z-10 ${chartType === "line" ? "is-active" : ""}`}
           >
-            <LineChart size={16} />
+            <LineChart size={16} aria-hidden="true" />
           </button>
           <button
+            type="button"
             onClick={() => setChartType("area")}
             title="Area"
-            className={`p-1.5 rounded-md transition-all ${
-              chartType === "area"
-                ? "bg-[var(--bg-muted)] text-[var(--accent-primary)]"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
+            aria-label="Area"
+            aria-pressed={chartType === "area"}
+            className={`seg-item px-1.5 sm:px-2 focus-visible:z-10 ${chartType === "area" ? "is-active" : ""}`}
           >
-            <AreaChart size={16} />
+            <AreaChart size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -249,16 +282,26 @@ export default function StockChart({ symbol }: StockChartProps) {
       {/* Chart area */}
       <div className="relative" style={{ height: 420 }}>
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-card)]/80 z-10">
-            <Loader2 size={28} className="text-[var(--accent-primary)] animate-spin" />
+          <div
+            className="absolute inset-0 z-10 flex items-center justify-center bg-paper-2/80"
+            role="status"
+            aria-label="Loading chart"
+          >
+            <Loader2 size={24} aria-hidden="true" className="text-muted animate-spin motion-reduce:animate-none" />
           </div>
         )}
         {!isLoading && bars.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-sm text-[var(--text-muted)]">
+          <div className="empty h-full justify-center">
+            <LineChart size={22} aria-hidden="true" className="text-muted" />
             No chart data available
           </div>
         ) : (
-          <div ref={chartContainerRef} className="w-full h-full" />
+          <div
+            ref={chartContainerRef}
+            role="img"
+            aria-label={`${symbol} price chart, ${timeRange}`}
+            className="w-full h-full"
+          />
         )}
       </div>
     </div>
