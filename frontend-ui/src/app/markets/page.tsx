@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import MetricCard from "@/components/MetricCard";
@@ -33,17 +34,23 @@ export default function MarketsPage() {
 
   const isInWatchlist = (symbol: string) => watchlist.some((w) => w.symbol === symbol);
 
+  const quietLink = "text-xs font-medium text-ink-2 hover:text-ink hover:underline underline-offset-4 rounded-sm";
+  // Table cells: the head stays put while the body scrolls; the outer cells line up with the panel head;
+  // on phones the symbol column stays pinned while the rest scrolls beside it
+  const th = "bg-paper-2 border-b-0 shadow-[inset_0_-1px_0_var(--color-rule)] first:pl-4 last:pr-4 max-sm:first:sticky max-sm:first:left-0 max-sm:first:z-[1] max-sm:first:shadow-[inset_0_-1px_0_var(--color-rule),inset_-1px_0_0_var(--color-rule)]";
+  const td = "first:pl-4 last:pr-4 max-sm:first:sticky max-sm:first:left-0 max-sm:first:z-[1] max-sm:first:bg-paper-2 max-sm:first:shadow-[inset_-1px_0_0_var(--color-rule)]";
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-7 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Markets"
           subtitle="Track global markets and discover trading opportunities"
         />
 
-        {/* Metrics Row */}
-        <div className="flex gap-4">
+        {/* Metrics Row: one stat strip */}
+        <div className="stat-strip">
           {indices.map((idx) => (
             <MetricCard
               key={idx.symbol}
@@ -54,122 +61,107 @@ export default function MarketsPage() {
             />
           ))}
           <MetricCard
-            label="BITCOIN"
+            label="Bitcoin"
             value={btcIndex ? formatCurrency(btcIndex.price, false, { sourceCurrency: btcIndex.currency || 'USD' }) : "—"}
-            valueColor="var(--accent-primary)"
-            subtext={btcIndex ? formatPercent(btcIndex.changePercent) : ""}
+            change={btcIndex ? formatPercent(btcIndex.changePercent) : undefined}
+            isPositive={btcIndex ? btcIndex.changePercent >= 0 : true}
           />
         </div>
 
-        {/* Content Row */}
-        <div className="flex gap-4 flex-1 min-h-0">
+        {/* Content Row: side by side from xl, stacked below */}
+        <div className="flex flex-col xl:flex-row gap-4 xl:flex-1 xl:min-h-0">
           {/* Popular Stocks Table */}
-          <div className="flex-1 bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)] flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
+          <section
+            className="panel min-w-0 flex flex-col overflow-hidden xl:flex-1"
+            aria-labelledby="markets-popular"
+          >
+            <div className="panel-head">
+              <h2 id="markets-popular" className="panel-title">
                 Popular Stocks
-              </span>
-              <Link
-                href="/watchlist"
-                className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
-              >
+              </h2>
+              <Link href="/watchlist" className={quietLink}>
                 View all
               </Link>
             </div>
 
-            {/* Table Header */}
-            <div className="flex gap-4 py-3">
-              <span className="flex-1 text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Symbol
-              </span>
-              <span className="flex-1 text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Name
-              </span>
-              <span className="w-24 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Price
-              </span>
-              <span className="w-24 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Change
-              </span>
-              <span className="w-20 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Action
-              </span>
-            </div>
-
-            {/* Table Body */}
-            <div className="flex flex-col flex-1 overflow-auto">
-              {stocks.map((stock) => (
-                <div
-                  key={stock.symbol}
-                  className="flex gap-4 py-4 border-t border-[var(--border-primary)] items-center"
-                >
-                  <span className="flex-1 font-mono text-[13px] font-semibold text-[var(--text-primary)]">
-                    {stock.symbol}
-                  </span>
-                  <span className="flex-1 text-[13px] text-[var(--text-secondary)]">
-                    {stock.name}
-                  </span>
-                  <span className="w-24 text-right font-mono text-[13px] text-[var(--text-primary)]">
-                    {formatCurrency(stock.price, false, { sourceCurrency: stock.currency || 'USD' })}
-                  </span>
-                  <span
-                    className={`w-24 text-right font-mono text-[13px] ${
-                      stock.changePercent >= 0
-                        ? "text-[var(--accent-green)]"
-                        : "text-[var(--accent-red)]"
-                    }`}
-                  >
-                    {formatPercent(stock.changePercent)}
-                  </span>
-                  <div className="w-20 flex justify-end gap-2">
-                    <Link
-                      href="/trade"
-                      className="px-2 py-1 rounded text-[10px] font-semibold bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-secondary)]"
-                    >
-                      Trade
-                    </Link>
-                    {!isInWatchlist(stock.symbol) && (
-                      <button
-                        onClick={() => addToWatchlist(stock.symbol)}
-                        className="px-2 py-1 rounded text-[10px] font-medium border border-[var(--border-muted)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
+            {/* Table: scrolls inside the panel, both ways */}
+            <div className="flex-1 min-h-0 overflow-auto">
+              <table className="table min-w-[38rem] max-sm:min-w-0">
+                <thead className="sticky top-0 z-10">
+                  <tr>
+                    <th scope="col" className={th}>Symbol</th>
+                    <th scope="col" className={`${th} max-sm:hidden`}>Name</th>
+                    <th scope="col" className={`${th} num`}>Price</th>
+                    <th scope="col" className={`${th} num`}>Change</th>
+                    <th scope="col" className={`${th} num`}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stocks.map((stock) => (
+                    <tr key={stock.symbol}>
+                      <td className={`${td} ticker whitespace-nowrap`}>{stock.symbol}</td>
+                      <td className={`${td} text-ink-2 max-sm:hidden`}>{stock.name}</td>
+                      <td className={`${td} num whitespace-nowrap`}>
+                        {formatCurrency(stock.price, false, { sourceCurrency: stock.currency || 'USD' })}
+                      </td>
+                      <td
+                        className={`${td} num whitespace-nowrap ${
+                          stock.changePercent >= 0 ? "text-up" : "text-down"
+                        }`}
                       >
-                        +
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                        {formatPercent(stock.changePercent)}
+                      </td>
+                      <td className={`${td} num`}>
+                        {/* Trade stays in the right-hand column; the add button sits before it when shown */}
+                        <div className="flex items-center justify-end gap-1">
+                          {!isInWatchlist(stock.symbol) && (
+                            <button
+                              type="button"
+                              onClick={() => addToWatchlist(stock.symbol)}
+                              title="Add to watchlist"
+                              aria-label={`Add ${stock.symbol} to watchlist`}
+                              className="btn btn-ghost btn-icon"
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                          <Link href="/trade" className="btn btn-secondary btn-sm">
+                            Trade
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
+          </section>
 
           {/* Top Movers Panel */}
-          <div className="w-[360px] bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)] flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
+          <section
+            className="panel w-full xl:w-[360px] xl:shrink-0 flex flex-col overflow-hidden"
+            aria-labelledby="markets-movers"
+          >
+            <div className="panel-head">
+              <h2 id="markets-movers" className="panel-title">
                 Top Movers
-              </span>
-              <Link href="/watchlist" className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline">
+              </h2>
+              <Link href="/watchlist" className={quietLink}>
                 View all
               </Link>
             </div>
 
-            <div className="flex flex-col gap-5 flex-1 overflow-auto">
+            <div className="flex flex-col gap-6 flex-1 min-h-0 overflow-auto p-5">
               {/* Gainers */}
               <div className="flex flex-col gap-3">
-                <span className="text-[10px] font-bold tracking-[1px] text-[var(--accent-green)]">
-                  GAINERS
-                </span>
+                <span className="label">Gainers</span>
                 {gainers.map((item) => (
-                  <div key={item.symbol} className="flex items-center justify-between">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-mono text-[13px] font-semibold text-[var(--text-primary)]">
-                        {item.symbol}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {item.name}
-                      </span>
+                  <div key={item.symbol} className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="ticker text-sm">{item.symbol}</span>
+                      <span className="text-xs text-muted truncate">{item.name}</span>
                     </div>
-                    <span className="px-2.5 py-1.5 rounded-md bg-[#22C55E20] font-mono text-xs font-medium text-[var(--accent-green)]">
+                    <span className={`tag tabular-nums ${item.changePercent >= 0 ? "tag-up" : "tag-down"}`}>
                       {formatPercent(item.changePercent)}
                     </span>
                   </div>
@@ -178,27 +170,21 @@ export default function MarketsPage() {
 
               {/* Losers */}
               <div className="flex flex-col gap-3">
-                <span className="text-[10px] font-bold tracking-[1px] text-[var(--accent-red)]">
-                  LOSERS
-                </span>
+                <span className="label">Losers</span>
                 {losers.map((item) => (
-                  <div key={item.symbol} className="flex items-center justify-between">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-mono text-[13px] font-semibold text-[var(--text-primary)]">
-                        {item.symbol}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {item.name}
-                      </span>
+                  <div key={item.symbol} className="flex items-center justify-between gap-3">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="ticker text-sm">{item.symbol}</span>
+                      <span className="text-xs text-muted truncate">{item.name}</span>
                     </div>
-                    <span className="px-2.5 py-1.5 rounded-md bg-[#EF444420] font-mono text-xs font-medium text-[var(--accent-red)]">
+                    <span className={`tag tabular-nums ${item.changePercent >= 0 ? "tag-up" : "tag-down"}`}>
                       {formatPercent(item.changePercent)}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
+          </section>
         </div>
       </main>
     </div>
