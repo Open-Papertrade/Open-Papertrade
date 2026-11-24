@@ -13,14 +13,13 @@ import {
   X,
   Bell,
   BellOff,
-  TrendingUp,
-  TrendingDown,
   Eye,
   Filter,
   Loader2,
   AlertCircle,
   Trash2,
   ShoppingCart,
+  Check,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
@@ -192,62 +191,64 @@ export default function WatchlistPage() {
   // Empty state - show regardless of loading when watchlist is empty
   if (watchlist.length === 0) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex flex-col gap-7 py-8 px-10 overflow-auto">
+        <main className="app-main">
           <PageHeader
             title="Watchlist"
             subtitle="Track your favorite stocks and set price alerts"
           />
 
           <div className="flex-1 flex items-center justify-center">
-            <div className="flex flex-col items-center gap-6 text-center max-w-md">
-              <div className="w-20 h-20 rounded-full bg-[var(--bg-card)] border border-[var(--border-primary)] flex items-center justify-center">
-                <Eye size={32} className="text-[var(--text-muted)]" />
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold text-[var(--text-primary)] mb-2">
-                  Your watchlist is empty
-                </h2>
-                <p className="text-sm text-[var(--text-muted)]">
-                  Start tracking stocks by searching and adding them to your watchlist.
-                  You'll be able to monitor prices and set alerts.
-                </p>
-              </div>
+            <div className="empty w-full max-w-md">
+              <Eye size={28} aria-hidden="true" className="text-muted mb-1" />
+              <h2 className="text-lg font-semibold text-ink">
+                Your watchlist is empty
+              </h2>
+              <p className="text-sm text-muted">
+                Start tracking stocks by searching and adding them to your watchlist.
+                You’ll be able to monitor prices and set alerts.
+              </p>
 
               {/* Quick search to add */}
-              <div className="w-full max-w-sm">
+              <div className="w-full max-w-sm mt-4 text-left">
                 <div className="relative">
-                  <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)]">
-                    <Search size={18} className="text-[var(--text-muted)]" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => handleSearch(e.target.value)}
-                      placeholder="Search for a stock to add..."
-                      className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                  <Search
+                    size={16}
+                    aria-hidden="true"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => handleSearch(e.target.value)}
+                    placeholder="Search for a stock to add..."
+                    aria-label="Search for a stock to add"
+                    className="field pl-9 pr-9"
+                  />
+                  {isSearching && (
+                    <Loader2
+                      size={16}
+                      aria-hidden="true"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted animate-spin"
                     />
-                    {isSearching && <Loader2 size={16} className="text-[var(--text-muted)] animate-spin" />}
-                  </div>
+                  )}
 
                   {/* Search results dropdown */}
                   {searchResults.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-2 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] shadow-lg z-10 overflow-hidden">
+                    <div className="popover absolute left-0 right-0 top-full mt-2 z-10 p-1">
                       {searchResults.map((result) => (
                         <button
                           key={result.symbol}
+                          type="button"
                           onClick={() => handleAddToWatchlist(result.symbol, result.name)}
-                          className="w-full px-4 py-3 text-left hover:bg-[var(--bg-muted)] transition-colors flex items-center justify-between"
+                          className="menu-item justify-between min-h-10"
                         >
-                          <div>
-                            <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
-                              {result.symbol}
-                            </span>
-                            <span className="text-xs text-[var(--text-muted)] ml-2">
-                              {result.name}
-                            </span>
-                          </div>
-                          <Plus size={16} className="text-[var(--accent-primary)]" />
+                          <span className="min-w-0 truncate">
+                            <span className="ticker text-sm">{result.symbol}</span>
+                            <span className="text-xs text-muted ml-2">{result.name}</span>
+                          </span>
+                          <Plus size={16} aria-hidden="true" className="text-muted shrink-0" />
                         </button>
                       ))}
                     </div>
@@ -256,14 +257,17 @@ export default function WatchlistPage() {
               </div>
 
               {/* Quick picks */}
-              <div className="flex flex-wrap gap-2 justify-center">
+              <div className="flex flex-wrap gap-2 justify-center mt-2">
                 {stocks.slice(0, 5).map((stock) => (
                   <button
                     key={stock.symbol}
+                    type="button"
                     onClick={() => addToWatchlist(stock.symbol, stock.name)}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] text-xs font-mono font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition-all"
+                    aria-label={`Add ${stock.symbol} to watchlist`}
+                    className="btn btn-secondary btn-sm"
                   >
-                    + {stock.symbol}
+                    <Plus size={12} aria-hidden="true" />
+                    {stock.symbol}
                   </button>
                 ))}
               </div>
@@ -274,10 +278,12 @@ export default function WatchlistPage() {
     );
   }
 
+  const statCard = "stat";
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Watchlist"
           subtitle="Track your favorite stocks and set price alerts"
@@ -286,101 +292,96 @@ export default function WatchlistPage() {
 
         {/* Error Banner */}
         {error && (
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/20">
-            <AlertCircle size={16} className="text-[var(--accent-red)]" />
-            <span className="text-sm text-[var(--accent-red)]">{error}</span>
+          <div className="notice notice-error">
+            <AlertCircle size={16} aria-hidden="true" className="text-error shrink-0 mt-0.5" />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Stats Row */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-            <div className="flex items-center gap-2 mb-2">
-              <Eye size={14} className="text-[var(--text-muted)]" />
-              <span className="text-xs text-[var(--text-muted)]">Watching</span>
-            </div>
-            <span className="font-mono text-2xl font-semibold text-[var(--text-primary)]">
-              {watchlist.length}
+        {/* Stats Row: one stat strip */}
+        <div className="stat-strip">
+          <div className={statCard}>
+            <span className="label">Watching
             </span>
+            <span className="figure-lg">{watchlist.length}</span>
           </div>
 
-          <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp size={14} className="text-[var(--accent-green)]" />
-              <span className="text-xs text-[var(--text-muted)]">Gainers</span>
-            </div>
-            <span className="font-mono text-2xl font-semibold text-[var(--accent-green)]">
-              {upToday}
+          <div className={statCard}>
+            <span className="label">Gainers
             </span>
+            <span className="figure-lg">{upToday}</span>
           </div>
 
-          <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingDown size={14} className="text-[var(--accent-red)]" />
-              <span className="text-xs text-[var(--text-muted)]">Losers</span>
-            </div>
-            <span className="font-mono text-2xl font-semibold text-[var(--accent-red)]">
-              {downToday}
+          <div className={statCard}>
+            <span className="label">Losers
             </span>
+            <span className="figure-lg">{downToday}</span>
           </div>
 
-          <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-            <div className="flex items-center gap-2 mb-2">
-              <Bell size={14} className="text-[var(--accent-primary)]" />
-              <span className="text-xs text-[var(--text-muted)]">Active Alerts</span>
-            </div>
-            <span className="font-mono text-2xl font-semibold text-[var(--accent-primary)]">
-              {alerts.filter((a) => a.enabled).length}
+          <div className={statCard}>
+            <span className="label">Active Alerts
             </span>
+            <span className="figure-lg">{alerts.filter((a) => a.enabled).length}</span>
           </div>
         </div>
 
-        {/* Main Content */}
-        <div className="flex gap-5 flex-1 min-h-0">
+        {/* Main Content: side by side from xl, stacked below */}
+        <div className="flex flex-col xl:flex-row gap-5 xl:flex-1 xl:min-h-0">
           {/* Watchlist */}
-          <div className="flex-1 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden">
+          <div className="panel min-w-0 flex flex-col xl:flex-1">
             {/* Toolbar */}
-            <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--border-primary)]">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-rule">
               {/* Search */}
-              <div className="relative flex-1">
-                <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-card-inner)]">
-                  <Search size={16} className="text-[var(--text-muted)]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => handleSearch(e.target.value)}
-                    placeholder="Search or add stocks..."
-                    className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              <div className="relative flex-1 min-w-[12rem]">
+                <Search
+                  size={16}
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  placeholder="Search or add stocks..."
+                  aria-label="Search or add stocks"
+                  className="field pl-9 pr-10"
+                />
+                {isSearching && (
+                  <Loader2
+                    size={14}
+                    aria-hidden="true"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted animate-spin"
                   />
-                  {isSearching && <Loader2 size={14} className="text-[var(--text-muted)] animate-spin" />}
-                  {searchQuery && !isSearching && (
-                    <button onClick={() => { setSearchQuery(""); setSearchResults([]); }}>
-                      <X size={14} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]" />
-                    </button>
-                  )}
-                </div>
+                )}
+                {searchQuery && !isSearching && (
+                  <button
+                    type="button"
+                    onClick={() => { setSearchQuery(""); setSearchResults([]); }}
+                    aria-label="Clear search"
+                    className="btn btn-ghost btn-icon absolute right-1 top-1/2 -translate-y-1/2"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
 
                 {/* Search results */}
                 {searchResults.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] shadow-lg z-20 overflow-hidden">
-                    <div className="px-3 py-2 text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border-primary)]">
+                  <div className="popover absolute left-0 right-0 top-full mt-2 z-20 p-1">
+                    <div className="label px-2 pt-1.5 pb-2">
                       Add to Watchlist
                     </div>
                     {searchResults.map((result) => (
                       <button
                         key={result.symbol}
+                        type="button"
                         onClick={() => handleAddToWatchlist(result.symbol, result.name)}
-                        className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-muted)] transition-colors flex items-center justify-between"
+                        className="menu-item justify-between min-h-10"
                       >
-                        <div>
-                          <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
-                            {result.symbol}
-                          </span>
-                          <span className="text-xs text-[var(--text-muted)] ml-2 truncate">
-                            {result.name}
-                          </span>
-                        </div>
-                        <Plus size={14} className="text-[var(--accent-primary)]" />
+                        <span className="min-w-0 truncate">
+                          <span className="ticker text-sm">{result.symbol}</span>
+                          <span className="text-xs text-muted ml-2">{result.name}</span>
+                        </span>
+                        <Plus size={14} aria-hidden="true" className="text-muted shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -390,30 +391,35 @@ export default function WatchlistPage() {
               {/* Filter */}
               <div className="relative">
                 <button
+                  type="button"
                   onClick={() => setShowFilters(!showFilters)}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all ${
-                    filterBy !== "all"
-                      ? "border-[var(--accent-primary)] text-[var(--accent-primary)]"
-                      : "border-[var(--border-muted)] text-[var(--text-secondary)] hover:border-[var(--text-muted)]"
-                  }`}
+                  aria-haspopup="menu"
+                  aria-expanded={showFilters}
+                  className="btn btn-secondary"
                 >
-                  <Filter size={14} />
+                  <Filter
+                    size={14}
+                    aria-hidden="true"
+                    className={filterBy !== "all" ? "text-accent" : "text-muted"}
+                  />
                   {filterBy === "all" ? "Filter" : filterBy.charAt(0).toUpperCase() + filterBy.slice(1)}
                 </button>
 
                 {showFilters && (
-                  <div className="absolute right-0 top-full mt-2 w-36 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] shadow-lg z-20 overflow-hidden">
+                  <div role="menu" className="popover absolute right-0 top-full mt-2 w-40 z-20 p-1">
                     {(["all", "starred", "gainers", "losers"] as FilterOption[]).map((option) => (
                       <button
                         key={option}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={filterBy === option}
                         onClick={() => { setFilterBy(option); setShowFilters(false); }}
-                        className={`w-full px-4 py-2 text-left text-xs transition-colors ${
-                          filterBy === option
-                            ? "bg-[var(--accent-primary)] text-black font-semibold"
-                            : "text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
-                        }`}
+                        className="menu-item justify-between"
                       >
                         {option.charAt(0).toUpperCase() + option.slice(1)}
+                        {filterBy === option && (
+                          <Check size={14} aria-hidden="true" className="text-accent" />
+                        )}
                       </button>
                     ))}
                   </div>
@@ -424,7 +430,8 @@ export default function WatchlistPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="px-3 py-2.5 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-card-inner)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
+                aria-label="Sort watchlist"
+                className="field w-auto cursor-pointer"
               >
                 <option value="name">Sort: Name</option>
                 <option value="price">Sort: Price</option>
@@ -434,8 +441,8 @@ export default function WatchlistPage() {
             </div>
 
             {/* Watchlist Grid */}
-            <div className="flex-1 overflow-auto p-5">
-              <div className={`grid grid-cols-3 ${settings.compactMode ? "gap-3" : "gap-4"}`}>
+            <div className="flex-1 min-h-0 overflow-auto">
+              <div className="tile-grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
                 {filteredWatchlist.map((stock) => {
                   const stockAlerts = getAlertsForSymbol(stock.symbol);
                   const hasActiveAlert = stockAlerts.some((a) => a.enabled);
@@ -444,36 +451,39 @@ export default function WatchlistPage() {
                   return (
                     <div
                       key={stock.symbol}
-                      className={`bg-[var(--bg-card-inner)] rounded-xl ${settings.compactMode ? "p-3" : "p-4"} border border-[var(--border-primary)] hover:border-[var(--border-muted)] transition-all group relative`}
+                      className={`${settings.compactMode ? "p-3" : "p-4"} hover:bg-paper-3 transition-colors group relative`}
                     >
                       {/* Header */}
-                      <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-start justify-between gap-2 mb-3">
                         <div
-                          className="cursor-pointer"
+                          className="cursor-pointer min-w-0"
                           onClick={() => navigateToTrade(stock.symbol)}
                         >
-                          <div className="font-mono text-base font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors">
+                          <div className="ticker text-base hover:underline underline-offset-4">
                             {stock.symbol}
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)] truncate max-w-[120px]">
+                          <div className="text-xs text-muted truncate">
                             {stock.name}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
                           {hasActiveAlert && (
-                            <Bell size={12} className="text-[var(--accent-primary)]" />
+                            <Bell size={12} role="img" aria-label="Price alert on" className="text-accent" />
                           )}
                           <button
+                            type="button"
                             onClick={() => toggleWatchlistStar(stock.symbol)}
-                            className="p-1 rounded-md hover:bg-[var(--bg-muted)] transition-colors"
+                            aria-pressed={stock.starred}
+                            aria-label={`Star ${stock.symbol}`}
+                            title={stock.starred ? "Starred" : "Star"}
+                            className={`btn btn-ghost btn-icon ${
+                              stock.starred ? "text-accent" : "text-muted hover:text-ink"
+                            }`}
                           >
                             <Star
                               size={14}
-                              className={
-                                stock.starred
-                                  ? "text-[var(--accent-primary)] fill-[var(--accent-primary)]"
-                                  : "text-[var(--text-dim)] hover:text-[var(--accent-primary)]"
-                              }
+                              aria-hidden="true"
+                              className={stock.starred ? "fill-current" : ""}
                             />
                           </button>
                         </div>
@@ -481,45 +491,52 @@ export default function WatchlistPage() {
 
                       {/* Price */}
                       <div className="mb-3">
-                        <div className="font-mono text-xl font-semibold text-[var(--text-primary)]">
+                        <div className="text-xl font-semibold tabular-nums text-ink">
                           {formatCurrency(stock.price, false, { sourceCurrency: stock.currency || "USD" })}
                         </div>
-                        <div className="flex items-center gap-1 mt-1">
+                        <div
+                          className={`flex items-center gap-1 mt-1 text-xs font-medium tabular-nums ${
+                            isPositive ? "up" : "down"
+                          }`}
+                        >
                           {isPositive ? (
-                            <ArrowUpRight size={14} className="text-[var(--accent-green)]" />
+                            <ArrowUpRight size={14} aria-hidden="true" />
                           ) : (
-                            <ArrowDownRight size={14} className="text-[var(--accent-red)]" />
+                            <ArrowDownRight size={14} aria-hidden="true" />
                           )}
-                          <span
-                            className={`font-mono text-xs font-medium ${
-                              isPositive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
-                            }`}
-                          >
+                          <span>
                             {formatCurrency(Math.abs(stock.change), false, { sourceCurrency: stock.currency || "USD" })} ({formatPercent(stock.changePercent)})
                           </span>
                         </div>
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-2 pt-3 border-t border-[var(--border-primary)]">
+                      <div className="flex items-center gap-1 pt-3 border-t border-rule">
                         <button
+                          type="button"
                           onClick={() => navigateToTrade(stock.symbol)}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[var(--accent-primary)] text-[11px] font-semibold text-black hover:brightness-110 transition-all"
+                          className="btn btn-secondary btn-sm flex-1 mr-1"
                         >
-                          <ShoppingCart size={12} />
+                          <ShoppingCart size={12} aria-hidden="true" />
                           Trade
                         </button>
                         <button
+                          type="button"
                           onClick={() => openAlertModal(stock.symbol)}
-                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--bg-muted)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+                          title="Set price alert"
+                          aria-label={`Set a price alert for ${stock.symbol}`}
+                          className="btn btn-ghost btn-icon"
                         >
-                          <Bell size={12} />
+                          <Bell size={14} aria-hidden="true" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => removeFromWatchlist(stock.symbol)}
-                          className="flex items-center justify-center px-2 py-2 rounded-lg text-[var(--text-dim)] hover:text-[var(--accent-red)] hover:bg-[var(--accent-red)]/10 transition-all"
+                          title="Remove from watchlist"
+                          aria-label={`Remove ${stock.symbol} from watchlist`}
+                          className="btn btn-ghost btn-icon hover:text-error"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -528,9 +545,9 @@ export default function WatchlistPage() {
               </div>
 
               {filteredWatchlist.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <Search size={32} className="text-[var(--text-dim)] mb-3" />
-                  <span className="text-sm text-[var(--text-muted)]">
+                <div className="empty py-16">
+                  <Search size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="text-sm text-muted">
                     {searchQuery ? "No stocks match your search" : "No stocks match the current filter"}
                   </span>
                 </div>
@@ -539,25 +556,28 @@ export default function WatchlistPage() {
           </div>
 
           {/* Alerts Panel */}
-          <div className="w-[340px] bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden shrink-0">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
+          <section
+            className="panel w-full xl:w-[340px] xl:shrink-0 flex flex-col overflow-hidden"
+            aria-labelledby="watchlist-alerts"
+          >
+            <div className="panel-head">
+              <h2 id="watchlist-alerts" className="panel-title tabular-nums">
                 Price Alerts ({alerts.length})
-              </span>
+              </h2>
             </div>
 
             {/* Alerts List */}
-            <div className="flex-1 overflow-auto p-4">
+            <div className="flex-1 min-h-0 overflow-auto">
               {alerts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <BellOff size={32} className="text-[var(--text-dim)] mb-3" />
-                  <span className="text-sm text-[var(--text-muted)] mb-1">No alerts set</span>
-                  <span className="text-xs text-[var(--text-dim)]">
+                <div className="empty py-12">
+                  <BellOff size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="empty-title">No alerts set</span>
+                  <span className="text-xs text-muted">
                     Click the bell icon on any stock to create one
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col">
                   {alerts.map((alert) => {
                     const watchlistItem = watchlist.find((w) => w.symbol === alert.symbol);
                     const currentPrice = watchlistItem?.price || alert.currentPrice;
@@ -574,34 +594,26 @@ export default function WatchlistPage() {
                     return (
                       <div
                         key={alert.id}
-                        className={`rounded-xl p-4 border transition-all ${
+                        className={`px-4 py-3 border-b border-rule last:border-b-0 transition-colors ${
                           showTriggered
-                            ? "bg-[var(--accent-primary)]/10 border-[var(--accent-primary)]/30"
+                            ? "bg-accent/10 shadow-[inset_2px_0_0_var(--color-accent)]"
                             : isClose
-                            ? "bg-[var(--bg-card-inner)] border-[var(--accent-primary)]/20"
-                            : "bg-[var(--bg-card-inner)] border-[var(--border-primary)]"
+                            ? "shadow-[inset_2px_0_0_var(--color-accent)]"
+                            : ""
                         }`}
                       >
-                        <div className="flex items-start justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <div
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                                alert.condition === "above"
-                                  ? "bg-[var(--accent-green)]/20"
-                                  : "bg-[var(--accent-red)]/20"
-                              }`}
-                            >
-                              {alert.condition === "above" ? (
-                                <ArrowUp size={14} className="text-[var(--accent-green)]" />
-                              ) : (
-                                <ArrowDown size={14} className="text-[var(--accent-red)]" />
-                              )}
-                            </div>
-                            <div>
-                              <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {alert.condition === "above" ? (
+                              <ArrowUp size={14} aria-hidden="true" className="text-muted shrink-0" />
+                            ) : (
+                              <ArrowDown size={14} aria-hidden="true" className="text-muted shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="ticker text-sm">
                                 {alert.symbol}
                               </div>
-                              <div className="text-[10px] text-[var(--text-muted)]">
+                              <div className="text-xs text-muted tabular-nums">
                                 {alert.condition === "above" ? "Above" : "Below"}{" "}
                                 {formatCurrency(alert.targetPrice, false, { sourceCurrency: currency })}
                               </div>
@@ -609,36 +621,43 @@ export default function WatchlistPage() {
                           </div>
 
                           <button
+                            type="button"
                             onClick={() => removeAlert(alert.id)}
-                            className="p-1 rounded-md text-[var(--text-dim)] hover:text-[var(--accent-red)] hover:bg-[var(--accent-red)]/10 transition-all"
+                            title="Delete alert"
+                            aria-label={`Delete the ${alert.symbol} alert`}
+                            className="btn btn-ghost btn-icon hover:text-error"
                           >
-                            <X size={12} />
+                            <X size={14} aria-hidden="true" />
                           </button>
                         </div>
 
-                        <div className="flex items-center justify-between">
-                          <div className="text-xs text-[var(--text-muted)]">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="text-xs text-muted tabular-nums">
                             Current: {formatCurrency(currentPrice, false, { sourceCurrency: currency })}
                             {showTriggered ? (
-                              <span className="ml-2 text-[var(--accent-primary)] font-medium">Triggered!</span>
+                              <span className="ml-2 text-accent font-medium">Triggered!</span>
                             ) : (
-                              <span className={`ml-2 ${isClose ? "text-[var(--accent-primary)]" : ""}`}>
+                              <span className="ml-2">
                                 ({distance > 0 ? "+" : ""}{distance.toFixed(1)}%)
                               </span>
                             )}
                           </div>
 
+                          {/* On/off switch: the knob slides with a transform */}
                           <button
+                            type="button"
+                            role="switch"
+                            aria-checked={alert.enabled}
+                            aria-label={`${alert.symbol} alert`}
                             onClick={() => toggleAlert(alert.id)}
-                            className={`w-9 h-5 rounded-full relative transition-colors ${
-                              alert.enabled
-                                ? "bg-[var(--accent-primary)]"
-                                : "bg-[var(--border-muted)]"
+                            className={`relative w-9 h-5 shrink-0 rounded-full transition-colors ${
+                              alert.enabled ? "bg-accent" : "bg-field"
                             }`}
                           >
-                            <div
-                              className={`w-4 h-4 rounded-full absolute top-0.5 transition-all bg-white ${
-                                alert.enabled ? "left-[18px]" : "left-0.5"
+                            <span
+                              aria-hidden="true"
+                              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-chalk transition-transform ${
+                                alert.enabled ? "translate-x-4" : "translate-x-0"
                               }`}
                             />
                           </button>
@@ -649,74 +668,78 @@ export default function WatchlistPage() {
                 </div>
               )}
             </div>
-          </div>
+          </section>
         </div>
 
         {/* Add Alert Modal */}
         {showAddAlert && selectedSymbolForAlert && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 w-[360px] border border-[var(--border-primary)]">
-              <div className="flex items-center justify-between mb-5">
-                <span className="text-base font-semibold text-[var(--text-primary)]">
+          <div className="fixed inset-0 scrim flex items-center justify-center z-50 px-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="watchlist-alert-title"
+              className="dialog w-full max-w-[360px] p-6"
+            >
+              <div className="flex items-center justify-between gap-3 mb-5">
+                <h2 id="watchlist-alert-title" className="text-lg font-semibold text-ink">
                   Set Price Alert
-                </span>
+                </h2>
                 <button
+                  type="button"
                   onClick={() => { setShowAddAlert(false); setSelectedSymbolForAlert(null); }}
-                  className="p-1 rounded-md hover:bg-[var(--bg-muted)] transition-colors"
+                  aria-label="Close"
+                  className="btn btn-ghost btn-icon"
                 >
-                  <X size={18} className="text-[var(--text-muted)]" />
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
 
               <div className="flex flex-col gap-4">
                 <div>
-                  <label className="text-xs text-[var(--text-muted)] mb-1.5 block">Symbol</label>
-                  <div className="px-4 py-3 rounded-lg bg-[var(--bg-muted)] font-mono text-sm font-semibold text-[var(--text-primary)]">
+                  <span className="field-label">Symbol</span>
+                  <div className="flex items-center min-h-[38px] px-3 rounded-md bg-paper-3 ticker text-sm">
                     {selectedSymbolForAlert}
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs text-[var(--text-muted)] mb-1.5 block">Condition</label>
-                  <div className="flex gap-2">
+                  <span className="field-label">Condition</span>
+                  <div className="seg w-full" role="group" aria-label="Condition">
                     <button
+                      type="button"
                       onClick={() => setNewAlertCondition("above")}
-                      className={`flex-1 py-3 rounded-lg text-sm font-medium transition-all ${
-                        newAlertCondition === "above"
-                          ? "bg-[var(--accent-green)] text-black"
-                          : "bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      }`}
+                      aria-pressed={newAlertCondition === "above"}
+                      className={`seg-item flex-1 ${newAlertCondition === "above" ? "is-active" : ""}`}
                     >
                       Price goes above
                     </button>
                     <button
+                      type="button"
                       onClick={() => setNewAlertCondition("below")}
-                      className={`flex-1 py-3 rounded-lg text-sm font-medium transition-all ${
-                        newAlertCondition === "below"
-                          ? "bg-[var(--accent-red)] text-white"
-                          : "bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      }`}
+                      aria-pressed={newAlertCondition === "below"}
+                      className={`seg-item flex-1 ${newAlertCondition === "below" ? "is-active" : ""}`}
                     >
                       Price goes below
                     </button>
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs text-[var(--text-muted)] mb-1.5 block">Target Price</label>
+                <label className="block">
+                  <span className="field-label">Target Price</span>
                   <input
                     type="number"
                     value={newAlertPrice}
                     onChange={(e) => setNewAlertPrice(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-4 py-3 rounded-lg bg-[var(--bg-muted)] text-sm font-mono text-[var(--text-primary)] border border-[var(--border-muted)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                    className="field tabular-nums"
                   />
-                </div>
+                </label>
 
                 <button
+                  type="button"
                   onClick={handleAddAlert}
                   disabled={!newAlertPrice}
-                  className="w-full py-3 rounded-lg bg-[var(--accent-primary)] text-sm font-semibold text-black hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn btn-primary btn-block mt-1"
                 >
                   Create Alert
                 </button>
