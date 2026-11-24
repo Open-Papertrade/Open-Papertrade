@@ -105,10 +105,14 @@ export default function HistoryPage() {
   }, {} as Record<string, number>);
   const mostTraded = Object.entries(assetCounts).sort((a, b) => b[1] - a[1])[0];
 
+  // Table cells: the head stays put while the body scrolls; the outer cells line up with the panel head
+  const th = "bg-paper-2 border-b-0 shadow-[inset_0_-1px_0_var(--color-rule)] first:pl-4 last:pr-4";
+  const td = "first:pl-4 last:pr-4";
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-7 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="History"
           subtitle="View your complete trading activity and transactions"
@@ -117,14 +121,13 @@ export default function HistoryPage() {
           onPrimaryClick={exportCSV}
         />
 
-        {/* Metrics Row */}
-        <div className="flex gap-4">
+        {/* Metrics Row: one stat strip */}
+        <div className="stat-strip">
           <MetricCard label="Total Trades" value={totalTrades.toString()} />
           <MetricCard label="Total Volume" value={formatCurrency(totalVolume, true)} />
           <MetricCard
             label="Profitable"
             value={buyTrades.toString()}
-            valueColor="var(--accent-green)"
             subtext={`${((buyTrades / totalTrades) * 100).toFixed(1)}% win rate`}
           />
           <MetricCard
@@ -134,117 +137,96 @@ export default function HistoryPage() {
           />
         </div>
 
-        {/* Content Row */}
-        <div className="flex gap-4 flex-1 min-h-0">
+        {/* Content Row: side by side from xl, stacked below */}
+        <div className="flex flex-col xl:flex-row gap-4 xl:flex-1 xl:min-h-0">
           {/* Transactions Table */}
-          <div className="flex-1 bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)] flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
+          <section
+            className="panel min-w-0 flex flex-col overflow-hidden xl:flex-1"
+            aria-labelledby="history-transactions"
+          >
+            <div className="panel-head">
+              <h2 id="history-transactions" className="panel-title">
                 Transaction History
-              </span>
-              <button onClick={exportCSV} className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline">
+              </h2>
+              <button type="button" onClick={exportCSV} className="btn btn-ghost btn-sm -mr-2">
                 Export CSV
               </button>
             </div>
 
             {/* Filter Row */}
-            <div className="flex gap-2">
-              {(["ALL", "BUY", "SELL"] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3.5 py-2 rounded-md text-xs font-medium transition-colors ${
-                    filter === f
-                      ? "bg-[var(--accent-primary)] text-white"
-                      : "border border-[var(--border-muted)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
-                  }`}
-                >
-                  {f === "ALL" ? "All" : f === "BUY" ? "Buys" : "Sells"}
-                </button>
-              ))}
+            <div className="px-4 pt-4 pb-2">
+              <div className="seg" role="group" aria-label="Filter transactions">
+                {(["ALL", "BUY", "SELL"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFilter(f)}
+                    aria-pressed={filter === f}
+                    className={`seg-item ${filter === f ? "is-active" : ""}`}
+                  >
+                    {f === "ALL" ? "All" : f === "BUY" ? "Buys" : "Sells"}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Table Header */}
-            <div className="flex gap-4 py-3">
-              <span className="w-24 text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Date
-              </span>
-              <span className="w-14 text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Type
-              </span>
-              <span className="w-14 text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Asset
-              </span>
-              <span className="w-16 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Qty
-              </span>
-              <span className="w-20 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Price
-              </span>
-              <span className="w-20 text-right text-[11px] font-semibold tracking-[0.5px] text-[var(--text-muted)]">
-                Total
-              </span>
+            {/* Table: scrolls inside the panel, both ways */}
+            <div className="flex-1 min-h-0 overflow-auto">
+              <table className="table min-w-[34rem] max-sm:min-w-0">
+                <thead className="sticky top-0 z-10">
+                  <tr>
+                    <th scope="col" className={th}>Date</th>
+                    <th scope="col" className={th}>Type</th>
+                    <th scope="col" className={th}>Asset</th>
+                    <th scope="col" className={`${th} num max-sm:hidden`}>Qty</th>
+                    <th scope="col" className={`${th} num max-sm:hidden`}>Price</th>
+                    <th scope="col" className={`${th} num`}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTransactions.map((tx) => (
+                    <tr key={tx.id}>
+                      <td className={`${td} text-xs text-ink-2 whitespace-nowrap`}>
+                        {formatDate(new Date(tx.date))}
+                      </td>
+                      <td className={td}>
+                        <span className="tag">
+                          {tx.type.charAt(0) + tx.type.slice(1).toLowerCase()}
+                        </span>
+                      </td>
+                      <td className={`${td} ticker whitespace-nowrap`}>{tx.symbol}</td>
+                      <td className={`${td} num text-ink-2 max-sm:hidden`}>{tx.shares}</td>
+                      <td className={`${td} num whitespace-nowrap max-sm:hidden`}>{formatCurrency(tx.price)}</td>
+                      <td className={`${td} num whitespace-nowrap`}>{formatCurrency(tx.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            {/* Table Body */}
-            <div className="flex flex-col flex-1 overflow-auto">
-              {filteredTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center gap-4 py-3.5 border-t border-[var(--border-primary)]"
-                >
-                  <span className="w-24 text-xs text-[var(--text-secondary)]">
-                    {formatDate(new Date(tx.date))}
-                  </span>
-                  <span className="w-14">
-                    <span
-                      className={`px-2 py-1 rounded text-[10px] font-semibold ${
-                        tx.type === "BUY"
-                          ? "bg-[#22C55E20] text-[var(--accent-green)]"
-                          : "bg-[#EF444420] text-[var(--accent-red)]"
-                      }`}
-                    >
-                      {tx.type}
-                    </span>
-                  </span>
-                  <span className="w-14 font-mono text-[13px] font-semibold text-[var(--text-primary)]">
-                    {tx.symbol}
-                  </span>
-                  <span className="w-16 text-right font-mono text-[13px] text-[var(--text-secondary)]">
-                    {tx.shares}
-                  </span>
-                  <span className="w-20 text-right font-mono text-[13px] text-[var(--text-primary)]">
-                    {formatCurrency(tx.price)}
-                  </span>
-                  <span className="w-20 text-right font-mono text-[13px] text-[var(--text-primary)]">
-                    {formatCurrency(tx.total)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          </section>
 
           {/* Monthly Summary Panel */}
-          <div className="w-[360px] bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)] flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
+          <section
+            className="panel w-full xl:w-[360px] xl:shrink-0 flex flex-col"
+            aria-labelledby="history-summary"
+          >
+            <div className="panel-head">
+              <h2 id="history-summary" className="panel-title">
                 Monthly Summary
-              </span>
-              <button onClick={exportCSV} className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline">
+              </h2>
+              <button type="button" onClick={exportCSV} className="btn btn-ghost btn-sm -mr-2">
                 Export
               </button>
             </div>
 
-            <div className="flex flex-col gap-5 flex-1">
+            <div className="flex flex-col gap-5 flex-1 p-5">
               {/* Best Trade */}
               {bestTrade && (
-                <div className="flex flex-col gap-2 pb-4 border-b border-[var(--border-primary)]">
-                  <span className="text-xs text-[var(--text-muted)]">Best Trade</span>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-base font-semibold text-[var(--text-primary)]">
-                      {bestTrade.symbol}
-                    </span>
-                    <span className="font-mono text-base font-medium text-[var(--accent-green)]">
+                <div className="flex flex-col gap-2 pb-4 border-b border-rule">
+                  <span className="label">Best Trade</span>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="ticker text-base">{bestTrade.symbol}</span>
+                    <span className="text-base font-medium tabular-nums up">
                       +{formatCurrency(Math.abs(bestTrade.pl))}
                     </span>
                   </div>
@@ -253,13 +235,11 @@ export default function HistoryPage() {
 
               {/* Worst Trade */}
               {worstTrade && (
-                <div className="flex flex-col gap-2 pb-4 border-b border-[var(--border-primary)]">
-                  <span className="text-xs text-[var(--text-muted)]">Worst Trade</span>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-base font-semibold text-[var(--text-primary)]">
-                      {worstTrade.symbol}
-                    </span>
-                    <span className="font-mono text-base font-medium text-[var(--accent-red)]">
+                <div className="flex flex-col gap-2 pb-4 border-b border-rule">
+                  <span className="label">Worst Trade</span>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="ticker text-base">{worstTrade.symbol}</span>
+                    <span className="text-base font-medium tabular-nums down">
                       -{formatCurrency(Math.abs(worstTrade.pl))}
                     </span>
                   </div>
@@ -267,11 +247,9 @@ export default function HistoryPage() {
               )}
 
               {/* Avg Hold Time */}
-              <div className="flex flex-col gap-2 pb-4 border-b border-[var(--border-primary)]">
-                <span className="text-xs text-[var(--text-muted)]">
-                  Average Hold Time
-                </span>
-                <span className="font-mono text-base font-medium text-[var(--text-primary)]">
+              <div className="flex flex-col gap-2 pb-4 border-b border-rule">
+                <span className="label">Average Hold Time</span>
+                <span className="text-base font-medium tabular-nums text-ink">
                   {avgHoldTime !== null
                     ? avgHoldTime < 1
                       ? `${Math.round(avgHoldTime * 24)} hours`
@@ -283,30 +261,26 @@ export default function HistoryPage() {
               {/* Most Traded */}
               {mostTraded && (
                 <div className="flex flex-col gap-2">
-                  <span className="text-xs text-[var(--text-muted)]">Most Traded</span>
-                  <span className="font-mono text-base font-medium text-[var(--text-primary)]">
+                  <span className="label">Most Traded</span>
+                  <span className="text-base font-medium tabular-nums text-ink">
                     {mostTraded[0]} ({mostTraded[1]} trades)
                   </span>
                 </div>
               )}
 
               {/* Stats */}
-              <div className="mt-auto pt-4 border-t border-[var(--border-primary)]">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-[var(--text-muted)]">Buy Orders</span>
-                  <span className="font-mono text-sm font-medium text-[var(--accent-green)]">
-                    {buyTrades}
-                  </span>
+              <div className="mt-auto pt-4 border-t border-rule flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="label">Buy Orders</span>
+                  <span className="text-sm font-medium tabular-nums text-ink">{buyTrades}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[var(--text-muted)]">Sell Orders</span>
-                  <span className="font-mono text-sm font-medium text-[var(--accent-red)]">
-                    {sellTrades}
-                  </span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="label">Sell Orders</span>
+                  <span className="text-sm font-medium tabular-nums text-ink">{sellTrades}</span>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
         </div>
       </main>
     </div>
