@@ -287,6 +287,7 @@ Outputs recall@k, MRR, faithfulness, and refusal accuracy — see the [FILINGS_G
 | `ALLOWED_HOSTS` | Comma-separated hostnames | Yes |
 | `CORS_ALLOWED_ORIGINS` | Frontend origin(s) | Yes |
 | `FINNHUB_API_KEY` | Real-time market data — falls back to Yahoo Finance | No |
+| `OPEN_EXCHANGE_API_KEY`, `EXCHANGERATE_API_KEY` | Live currency rates from Open Exchange Rates or ExchangeRate-API — falls back to rates set in the admin, then built-in rates | No |
 | `DATABASE_URL` | Postgres connection string | Prod only |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` | Media storage in prod | Prod only |
 | `SEC_EDGAR_USER_AGENT` | Identifies you to SEC (blocks generic UAs) | For Filings feature |
