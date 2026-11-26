@@ -42,86 +42,114 @@ export default function IndicatorSelector({ indicators, onChange }: Props) {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-[var(--text-primary)]">
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="panel-title">
           Technical Indicators
         </h3>
         <button
+          type="button"
           onClick={() => setShowAdd(!showAdd)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity"
+          aria-expanded={showAdd}
+          className="btn btn-secondary btn-sm"
         >
-          <Plus size={12} /> Add
+          <Plus size={14} aria-hidden="true" /> Add
         </button>
       </div>
 
       {showAdd && (
-        <div className="grid grid-cols-3 gap-2 p-3 bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)]">
+        <div className="well grid grid-cols-2 sm:grid-cols-3 gap-1 p-1.5">
           {INDICATOR_TYPES.map((type) => (
             <button
               key={type}
+              type="button"
               onClick={() => addIndicator(type)}
-              className="px-3 py-2 text-xs font-mono font-medium rounded-lg bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors text-left"
+              className="flex flex-col items-start gap-0.5 rounded-sm px-3 py-2 text-left hover:bg-paper-3 transition-colors"
             >
-              <div>{type}</div>
-              <div className="text-[10px] text-[var(--text-dim)] mt-0.5 font-primary">
+              <span className="text-sm font-semibold text-ink">{type}</span>
+              <span className="text-xs text-muted">
                 {INDICATOR_DEFAULTS[type].description.split("—")[0].trim()}
-              </div>
+              </span>
             </button>
           ))}
         </div>
       )}
 
       {indicators.length === 0 && !showAdd && (
-        <div className="text-xs text-[var(--text-muted)] py-4 text-center border border-dashed border-[var(--border-muted)] rounded-lg">
-          No indicators added yet. Click &quot;Add&quot; to get started.
-        </div>
+        <p className="well empty py-6">
+          No indicators added yet. Click “Add” to get started.
+        </p>
       )}
 
-      <div className="space-y-2">
-        {indicators.map((ind) => (
-          <div
-            key={ind.id}
-            className="flex items-start gap-3 p-3 bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] group"
-          >
-            <div className="flex-1 space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-semibold text-[var(--accent-primary)]">
-                  {ind.type}
-                </span>
-                <div className="group/tip relative">
-                  <Info size={12} className="text-[var(--text-dim)]" />
-                  <div className="absolute left-0 bottom-full mb-1 w-48 p-2 bg-[var(--bg-muted)] rounded-lg text-[10px] text-[var(--text-secondary)] hidden group-hover/tip:block z-10 border border-[var(--border-primary)]">
-                    {INDICATOR_DEFAULTS[ind.type].description}
+      <div className="flex flex-col gap-2">
+        {indicators.map((ind) => {
+          // The description reads "Name — what it measures"; the tooltip sets the two parts on their own lines.
+          const [indName, indAbout] = INDICATOR_DEFAULTS[ind.type].description
+            .split("—")
+            .map((part) => part.trim());
+          return (
+            <div
+              key={ind.id}
+              className="well flex items-start gap-3 p-3 group"
+            >
+              <div className="flex-1 min-w-0 flex flex-col gap-2">
+                <div className="flex items-center gap-1">
+                  <span className="text-sm font-semibold text-ink">
+                    {ind.type}
+                  </span>
+                  <div className="group/tip relative">
+                    <button
+                      type="button"
+                      aria-label={`About ${ind.type}`}
+                      aria-describedby={`${ind.id}-about`}
+                      className="btn btn-ghost btn-icon text-muted"
+                    >
+                      <Info size={14} aria-hidden="true" />
+                    </button>
+                    <div
+                      id={`${ind.id}-about`}
+                      role="tooltip"
+                      className="popover absolute left-0 bottom-full mb-1 w-56 p-2.5 text-xs hidden group-hover/tip:block group-focus-within/tip:block z-10"
+                    >
+                      <span className="block font-semibold text-ink">{indName}</span>
+                      {indAbout && (
+                        <span className="block mt-0.5 text-ink-2">
+                          {indAbout.charAt(0).toUpperCase() + indAbout.slice(1)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {Object.entries(ind.params).map(([key, val]) => (
+                    <label key={key} className="flex items-center gap-1.5">
+                      <span className="text-xs text-muted capitalize">
+                        {key}:
+                      </span>
+                      <input
+                        type="number"
+                        value={val}
+                        onChange={(e) =>
+                          updateParam(ind.id, key, parseInt(e.target.value) || 0)
+                        }
+                        className="field w-16 h-8 min-h-8 px-2 text-xs tabular-nums"
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(ind.params).map(([key, val]) => (
-                  <label key={key} className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-[var(--text-muted)] capitalize">
-                      {key}:
-                    </span>
-                    <input
-                      type="number"
-                      value={val}
-                      onChange={(e) =>
-                        updateParam(ind.id, key, parseInt(e.target.value) || 0)
-                      }
-                      className="w-16 px-2 py-1 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    />
-                  </label>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => removeIndicator(ind.id)}
+                aria-label={`Remove ${ind.type}`}
+                title="Remove indicator"
+                className="btn btn-ghost btn-icon shrink-0 hover:text-error opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
             </div>
-            <button
-              onClick={() => removeIndicator(ind.id)}
-              className="p-1 rounded text-[var(--text-dim)] hover:text-[var(--accent-red)] hover:bg-[var(--bg-muted)] transition-colors opacity-0 group-hover:opacity-100"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
