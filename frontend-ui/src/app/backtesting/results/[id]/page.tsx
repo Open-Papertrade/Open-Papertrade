@@ -5,6 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import {
   ArrowLeft,
   Loader2,
+  FlaskConical,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import EquityCurveChart from "@/components/backtesting/EquityCurveChart";
@@ -23,11 +24,11 @@ function num(v: unknown, fallback = 0): number {
 }
 function fmt(v: unknown, digits = 2): string {
   const n = typeof v === "number" && Number.isFinite(v) ? v : null;
-  return n === null ? "—" : n.toFixed(digits);
+  return n === null ? "n/a" : n.toFixed(digits);
 }
 function fmtInt(v: unknown): string {
   const n = typeof v === "number" && Number.isFinite(v) ? v : null;
-  return n === null ? "—" : Math.round(n).toLocaleString("en-US");
+  return n === null ? "n/a" : Math.round(n).toLocaleString("en-US");
 }
 
 export default function BacktestResultsPage() {
@@ -53,10 +54,13 @@ export default function BacktestResultsPage() {
 
   if (!mounted) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[var(--accent-primary)]" />
+        <main className="app-main items-center justify-center">
+          <div role="status" className="flex items-center justify-center">
+            <Loader2 size={24} aria-hidden="true" className="animate-spin text-muted" />
+            <span className="visually-hidden">Loading backtest…</span>
+          </div>
         </main>
       </div>
     );
@@ -64,16 +68,21 @@ export default function BacktestResultsPage() {
 
   if (!backtest || !backtest.results) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex flex-col items-center justify-center gap-4">
-          <p className="text-sm text-[var(--accent-red)]">Backtest not found</p>
-          <button
-            onClick={() => router.push("/backtesting")}
-            className="text-xs text-[var(--accent-primary)] hover:underline"
-          >
-            Back to Backtesting
-          </button>
+        <main className="app-main items-center justify-center">
+          <div className="empty">
+            <FlaskConical size={28} aria-hidden="true" className="text-muted mb-1" />
+            <p className="empty-title">Backtest not found</p>
+            <button
+              type="button"
+              onClick={() => router.push("/backtesting")}
+              className="btn btn-secondary btn-sm mt-3"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Back to Backtesting
+            </button>
+          </div>
         </main>
       </div>
     );
@@ -93,40 +102,46 @@ export default function BacktestResultsPage() {
   const alphaPct = totalReturnPct - buyHoldPct;
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => router.push("/backtesting")}
-              className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h1 className="font-serif text-[28px] font-medium tracking-[-1px] text-[var(--text-primary)]">
-                {backtest.strategy_name || "Backtest Results"}
-              </h1>
-              <p className="text-sm text-[var(--text-muted)]">
-                <span className="font-mono text-[var(--accent-primary)]">
-                  {backtest.symbol}
-                </span>{" "}
-                {backtest.start_date} → {backtest.end_date}
-                {" · "}${fmtInt(backtest.initial_capital)} initial
-              </p>
-            </div>
+        <header className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/backtesting")}
+            aria-label="Back to backtesting"
+            title="Back to backtesting"
+            className="btn btn-ghost btn-icon shrink-0 mt-0.5"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <div className="flex flex-col gap-1 min-w-0">
+            <h1 className="page-title">
+              {backtest.strategy_name || "Backtest Results"}
+            </h1>
+            <p className="page-sub flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="ticker">
+                {backtest.symbol}
+              </span>
+              <span className="tabular-nums">
+                {backtest.start_date} to {backtest.end_date}
+              </span>
+              <span className="tabular-nums">
+                ${fmtInt(backtest.initial_capital)} initial
+              </span>
+            </p>
           </div>
-        </div>
+        </header>
 
         {/* Key Metrics Row */}
-        <div className="grid grid-cols-6 gap-4">
+        <div className="stat-strip grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           <MetricCard
             label="Total Return"
             value={`${isPositive ? "+" : ""}$${fmtInt(Math.abs(totalReturn))}`}
             sub={`${isPositive ? "+" : ""}${fmt(totalReturnPct, 2)}%`}
             positive={isPositive}
+            signed
           />
           <MetricCard
             label="Win Rate"
@@ -162,20 +177,20 @@ export default function BacktestResultsPage() {
             value={`${alphaPct >= 0 ? "+" : ""}${fmt(alphaPct, 1)}%`}
             sub={`B&H: ${buyHoldPct >= 0 ? "+" : ""}${fmt(buyHoldPct, 1)}%`}
             positive={totalReturnPct >= buyHoldPct}
+            signed
           />
         </div>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] w-fit">
+        <div role="tablist" aria-label="Backtest results" className="tabs">
           {(["overview", "trades", "monthly"] as ResultTab[]).map((t) => (
             <button
               key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`px-4 py-2 text-xs font-medium rounded-md transition-colors capitalize ${
-                tab === t
-                  ? "bg-[var(--accent-primary)] text-white"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
+              className={`tab ${tab === t ? "is-active" : ""}`}
             >
               {t === "overview"
                 ? "Overview"
@@ -188,94 +203,106 @@ export default function BacktestResultsPage() {
 
         {/* Tab Content */}
         {tab === "overview" && (
-          <div className="space-y-6">
+          <div className="flex flex-col gap-6">
             {/* Equity Curve */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
-              <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide mb-4">
-                EQUITY CURVE & DRAWDOWN
-              </h3>
-              <EquityCurveChart
-                equityCurve={results.equityCurve}
-                trades={results.trades}
-                initialCapital={backtest.initial_capital}
-                height={400}
-              />
-            </div>
+            <section className="panel" aria-labelledby="bt-equity-title">
+              <div className="panel-head">
+                <h2 id="bt-equity-title" className="panel-title">
+                  Equity curve &amp; drawdown
+                </h2>
+              </div>
+              <div className="panel-body">
+                <EquityCurveChart
+                  equityCurve={results.equityCurve}
+                  trades={results.trades}
+                  initialCapital={backtest.initial_capital}
+                  height={400}
+                />
+              </div>
+            </section>
 
-            <div className="flex gap-6">
+            <div className="flex flex-col xl:flex-row gap-6">
               {/* Statistics */}
-              <div className="flex-1">
-                <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide mb-4">
-                  DETAILED STATISTICS
-                </h3>
+              <section className="flex-1 min-w-0 flex flex-col gap-3">
+                <h2 className="text-lg font-semibold text-ink">
+                  Detailed statistics
+                </h2>
                 <StatisticsPanel
                   stats={stats}
                   initialCapital={backtest.initial_capital}
                 />
-              </div>
+              </section>
 
               {/* Strategy Used */}
-              <div className="w-[300px] shrink-0">
-                <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide mb-4">
-                  STRATEGY USED
-                </h3>
+              <section className="w-full xl:w-[300px] shrink-0 flex flex-col gap-3">
+                <h2 className="text-lg font-semibold text-ink">
+                  Strategy used
+                </h2>
                 <StrategySummary config={config} />
-              </div>
+              </section>
             </div>
           </div>
         )}
 
         {tab === "trades" && (
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
+          <div className="panel overflow-hidden">
             <TradeLogTable trades={results.trades} />
           </div>
         )}
 
         {tab === "monthly" && (
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
-            <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide mb-4">
-              MONTHLY RETURNS HEATMAP
-            </h3>
-            <MonthlyReturnsHeatmap returns={results.monthlyReturns} />
-          </div>
+          <section className="panel" aria-labelledby="bt-monthly-title">
+            <div className="panel-head">
+              <h2 id="bt-monthly-title" className="panel-title">
+                Monthly returns heatmap
+              </h2>
+            </div>
+            <div className="panel-body">
+              <MonthlyReturnsHeatmap returns={results.monthlyReturns} />
+            </div>
+          </section>
         )}
       </main>
     </div>
   );
 }
 
+// One figure in the strip. Only returns and drawdown (`signed`, `alwaysRed`) carry the up/down
+// colours; rates and ratios stay in ink whatever `positive` says.
 function MetricCard({
   label,
   value,
   sub,
   positive,
   alwaysRed,
+  signed,
 }: {
   label: string;
   value: string;
   sub: string;
   positive?: boolean;
   alwaysRed?: boolean;
+  signed?: boolean;
 }) {
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-      <span className="text-[10px] font-medium text-[var(--text-muted)] tracking-wide">
+    <div className="stat px-4">
+      <span className="label">
         {label}
       </span>
-      <div
-        className={`font-mono text-xl font-semibold mt-1 ${
+      <span
+        className={`text-xl font-semibold leading-tight tabular-nums whitespace-nowrap ${
           alwaysRed
-            ? "text-[var(--accent-red)]"
-            : positive === undefined
-            ? "text-[var(--text-primary)]"
+            ? "down"
+            : positive === undefined || !signed
+            ? "text-ink"
             : positive
-            ? "text-[var(--accent-green)]"
-            : "text-[var(--accent-red)]"
+            ? "up"
+            : "down"
         }`}
       >
         {value}
-      </div>
-      <span className="text-[10px] text-[var(--text-dim)] mt-0.5 block">
+      </span>
+      <span className="text-xs text-muted tabular-nums">
         {sub}
       </span>
     </div>
