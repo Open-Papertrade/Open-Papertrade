@@ -8,8 +8,8 @@ import {
   Play,
   Loader2,
   Search,
-  Calendar,
   DollarSign,
+  AlertCircle,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import IndicatorSelector from "@/components/backtesting/IndicatorSelector";
@@ -38,6 +38,13 @@ const DEFAULT_CONFIG: StrategyConfig = {
   positionSizing: { method: "PERCENT_PORTFOLIO", value: 10 },
   tradeDirection: "LONG",
 };
+
+// The editable title and description sit flush with the page; a tint on hover says they can be edited.
+// Inline-edit fields: a constant underline in the field colour says they can be typed into.
+const inlineEdit =
+  "w-full bg-transparent border-0 border-b border-field rounded-none px-0 pb-1 hover:border-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus placeholder:text-muted transition-colors";
+// Compact number fields for the advanced settings.
+const compactField = "field w-20 h-8 min-h-8 px-2 text-xs tabular-nums";
 
 export default function StrategyBuilderPageWrapper() {
   return (
@@ -146,112 +153,116 @@ function StrategyBuilderPage() {
   };
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col py-8 px-10 overflow-auto">
+      <main className="app-main">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="flex items-start gap-3 flex-1 min-w-[min(100%,18rem)]">
             <button
+              type="button"
               onClick={() => router.push("/backtesting")}
-              className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+              aria-label="Back to backtesting"
+              title="Back to backtesting"
+              className="btn btn-ghost btn-icon shrink-0 mt-0.5"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={18} aria-hidden="true" />
             </button>
-            <div>
+            <div className="flex flex-col gap-1 flex-1 min-w-0">
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="font-serif text-[28px] font-medium tracking-[-1px] text-[var(--text-primary)] bg-transparent border-none outline-none w-full"
+                aria-label="Strategy name"
+                className={`page-title ${inlineEdit}`}
                 placeholder="Strategy Name"
               />
               <input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="text-sm text-[var(--text-muted)] bg-transparent border-none outline-none w-full mt-0.5"
-                placeholder="Add a description..."
+                aria-label="Strategy description"
+                className={`page-sub ${inlineEdit}`}
+                placeholder="Add a description…"
               />
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50"
+              className="btn btn-secondary"
             >
               {saving ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={16} aria-hidden="true" className="animate-spin" />
               ) : (
-                <Save size={14} />
+                <Save size={16} aria-hidden="true" />
               )}
               {saved ? "Saved!" : "Save"}
             </button>
             <button
+              type="button"
               onClick={handleRunBacktest}
               disabled={running}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="btn btn-primary"
             >
               {running ? (
-                <Loader2 size={16} className="animate-spin" />
+                <Loader2 size={16} aria-hidden="true" className="animate-spin" />
               ) : (
-                <Play size={16} />
+                <Play size={16} aria-hidden="true" />
               )}
-              {running ? "Running..." : "Run Backtest"}
+              {running ? "Running…" : "Run Backtest"}
             </button>
           </div>
-        </div>
+        </header>
 
         {/* Error */}
         {error && (
-          <div className="mb-4 px-4 py-3 bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/20 rounded-lg text-xs text-[var(--accent-red)]">
-            {error}
+          <div role="alert" className="notice notice-error">
+            <AlertCircle size={16} aria-hidden="true" className="text-error shrink-0 mt-0.5" />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Content */}
-        <div className="flex gap-6 flex-1 min-h-0">
+        {/* Content: two scrolling columns on wide screens, one column below */}
+        <div className="flex flex-col xl:flex-row gap-6 xl:flex-1 xl:min-h-0">
           {/* Left: Strategy Builder */}
-          <div className="flex-1 space-y-5 overflow-auto pr-2">
+          <div className="xl:flex-1 min-w-0 space-y-5 xl:overflow-auto xl:pr-2">
             {/* Trade Direction */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-3">
-              <h3 className="text-sm font-medium text-[var(--text-primary)]">
+            <section className="panel p-5 flex flex-col gap-3">
+              <h3 className="panel-title">
                 Trade Direction
               </h3>
-              <div className="flex gap-2">
+              <div className="seg w-full max-[22.5rem]:flex-col">
                 {(["LONG", "SHORT", "BOTH"] as TradeDirection[]).map((dir) => (
                   <button
                     key={dir}
+                    type="button"
+                    aria-pressed={config.tradeDirection === dir}
                     onClick={() =>
                       setConfig((c) => ({ ...c, tradeDirection: dir }))
                     }
-                    className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors border ${
-                      config.tradeDirection === dir
-                        ? dir === "LONG"
-                          ? "border-[var(--accent-green)] bg-[var(--accent-green)]/10 text-[var(--accent-green)]"
-                          : dir === "SHORT"
-                          ? "border-[var(--accent-red)] bg-[var(--accent-red)]/10 text-[var(--accent-red)]"
-                          : "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
-                        : "border-[var(--border-primary)] bg-[var(--bg-card-inner)] text-[var(--text-secondary)]"
+                    className={`seg-item flex-1 ${
+                      config.tradeDirection === dir ? "is-active" : ""
                     }`}
                   >
-                    {dir === "BOTH" ? "Long & Short" : `${dir} Only`}
+                    {dir === "BOTH" ? "Long & Short" : dir === "LONG" ? "Long only" : "Short only"}
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
 
             {/* Indicators */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
+            <section className="panel p-5">
               <IndicatorSelector
                 indicators={config.indicators}
                 onChange={(indicators) =>
                   setConfig((c) => ({ ...c, indicators }))
                 }
               />
-            </div>
+            </section>
 
             {/* Entry Conditions */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
+            <section className="panel p-5">
               <ConditionBuilder
                 label="Entry Conditions (Buy Signal)"
                 group={config.entryConditions}
@@ -260,10 +271,10 @@ function StrategyBuilderPage() {
                   setConfig((c) => ({ ...c, entryConditions }))
                 }
               />
-            </div>
+            </section>
 
             {/* Exit Conditions */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
+            <section className="panel p-5">
               <ConditionBuilder
                 label="Exit Conditions (Sell Signal)"
                 group={config.exitConditions}
@@ -272,10 +283,10 @@ function StrategyBuilderPage() {
                   setConfig((c) => ({ ...c, exitConditions }))
                 }
               />
-            </div>
+            </section>
 
             {/* Position Sizing & Risk Management */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
+            <section className="panel p-5">
               <PositionSizingPanel
                 positionSizing={config.positionSizing}
                 stopLoss={config.stopLoss}
@@ -290,16 +301,16 @@ function StrategyBuilderPage() {
                   setConfig((c) => ({ ...c, takeProfit }))
                 }
               />
-            </div>
+            </section>
 
             {/* Advanced */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-3">
-              <h3 className="text-sm font-medium text-[var(--text-primary)]">
+            <section className="panel p-5 flex flex-col gap-3">
+              <h3 className="panel-title">
                 Advanced Settings
               </h3>
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-x-6 gap-y-3">
                 <label className="flex items-center gap-2">
-                  <span className="text-xs text-[var(--text-muted)]">
+                  <span className="text-xs text-ink-2">
                     Cooldown (bars):
                   </span>
                   <input
@@ -311,11 +322,11 @@ function StrategyBuilderPage() {
                         cooldownBars: parseInt(e.target.value) || 0,
                       }))
                     }
-                    className="w-16 px-2 py-1 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    className={compactField}
                   />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="text-xs text-[var(--text-muted)]">
+                  <span className="text-xs text-ink-2">
                     Max positions:
                   </span>
                   <input
@@ -327,134 +338,129 @@ function StrategyBuilderPage() {
                         maxOpenPositions: parseInt(e.target.value) || 1,
                       }))
                     }
-                    className="w-16 px-2 py-1 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    className={compactField}
                   />
                 </label>
               </div>
-            </div>
+            </section>
           </div>
 
           {/* Right: Summary & Backtest Config */}
-          <div className="w-[360px] space-y-5 shrink-0 overflow-auto">
+          <div className="w-full xl:w-[360px] space-y-5 shrink-0 xl:overflow-auto">
             <StrategySummary config={config} />
 
             {/* Backtest Configuration */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-4">
-              <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-                BACKTEST CONFIGURATION
+            <section className="panel p-5 flex flex-col gap-4">
+              <h3 className="panel-title">
+                Backtest configuration
               </h3>
 
-              <div className="space-y-3">
+              <div className="flex flex-col gap-3">
                 <div>
-                  <label className="text-[10px] text-[var(--text-muted)] block mb-1">
+                  <label htmlFor="bt-symbol" className="field-label">
                     Symbol
                   </label>
                   <div className="relative">
                     <Search
-                      size={12}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)]"
+                      size={14}
+                      aria-hidden="true"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
                     />
                     <input
+                      id="bt-symbol"
                       value={symbol}
                       onChange={(e) =>
                         setSymbol(e.target.value.toUpperCase())
                       }
-                      className="w-full pl-8 pr-3 py-2 text-sm font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                      placeholder="AAPL, TSLA, BTC-USD..."
+                      className="field pl-9 tabular-nums"
+                      placeholder="AAPL, TSLA, BTC-USD…"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] text-[var(--text-muted)] block mb-1">
+                  <div className="min-w-0">
+                    <label htmlFor="bt-start-date" className="field-label">
                       Start Date
                     </label>
-                    <div className="relative">
-                      <Calendar
-                        size={12}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)]"
-                      />
-                      <input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        className="w-full pl-8 pr-2 py-2 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                      />
-                    </div>
+                    <input
+                      id="bt-start-date"
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="field px-2 text-xs tabular-nums"
+                    />
                   </div>
-                  <div>
-                    <label className="text-[10px] text-[var(--text-muted)] block mb-1">
+                  <div className="min-w-0">
+                    <label htmlFor="bt-end-date" className="field-label">
                       End Date
                     </label>
-                    <div className="relative">
-                      <Calendar
-                        size={12}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)]"
-                      />
-                      <input
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => setEndDate(e.target.value)}
-                        className="w-full pl-8 pr-2 py-2 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                      />
-                    </div>
+                    <input
+                      id="bt-end-date"
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="field px-2 text-xs tabular-nums"
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-[var(--text-muted)] block mb-1">
+                  <label htmlFor="bt-initial-capital" className="field-label">
                     Initial Capital
                   </label>
                   <div className="relative">
                     <DollarSign
-                      size={12}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)]"
+                      size={14}
+                      aria-hidden="true"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
                     />
                     <input
+                      id="bt-initial-capital"
                       type="number"
                       value={initialCapital}
                       onChange={(e) =>
                         setInitialCapital(parseInt(e.target.value) || 100000)
                       }
-                      className="w-full pl-8 pr-3 py-2 text-sm font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="field pl-9 tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={handleRunBacktest}
                 disabled={running || config.indicators.length === 0}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity disabled:opacity-40"
+                className="btn btn-secondary btn-block"
               >
                 {running ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Running backtest...
+                    <Loader2 size={16} aria-hidden="true" className="animate-spin" />
+                    Running backtest…
                   </>
                 ) : (
                   <>
-                    <Play size={16} />
+                    <Play size={16} aria-hidden="true" />
                     Run Backtest
                   </>
                 )}
               </button>
-            </div>
+            </section>
 
             {/* Quick Tips */}
-            <div className="bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] p-4 space-y-2">
-              <h4 className="text-[10px] font-medium text-[var(--text-dim)] tracking-wide">
-                TIPS
-              </h4>
-              <ul className="space-y-1.5 text-[11px] text-[var(--text-muted)]">
+            <section className="panel p-5 flex flex-col gap-2">
+              <h3 className="panel-title">
+                Tips
+              </h3>
+              <ul className="space-y-1.5 text-xs text-muted">
                 <li>Add indicators first, then reference them in conditions</li>
-                <li>Use &quot;crosses above/below&quot; for crossover strategies</li>
+                <li>Use “crosses above/below” for crossover strategies</li>
                 <li>Set stop-loss to protect against large drawdowns</li>
                 <li>Start simple and add complexity gradually</li>
                 <li>Test across different time periods to check robustness</li>
               </ul>
-            </div>
+            </section>
           </div>
         </div>
       </main>
