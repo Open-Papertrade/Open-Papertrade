@@ -1,4 +1,14 @@
 import { Time } from "lightweight-charts";
+import { color, token } from "@/lib/theme";
+
+/**
+ * Resolves a stored chart colour for the current mode. A theme token name ("series-2", "ink")
+ * goes through color(), so it follows html.light; anything else is a literal CSS colour saved
+ * with a drawing before tokens existed, which is user data and is drawn as given.
+ */
+export function resolveColor(value: string): string {
+  return token(`--color-${value}`) ? color(value) : value;
+}
 
 export type ChartMode = "candlestick" | "bar" | "line" | "area" | "heikinAshi";
 
@@ -25,6 +35,11 @@ export interface IndicatorMeta {
   shortLabel: string;
   description: string;
   pane: "main" | "sub";
+  /**
+   * A theme token name, resolved with color() where the series is drawn. Main-pane overlays take
+   * series-1..6 in catalogue order and Bollinger, a reference band, takes muted; each sub-pane is
+   * its own chart, so its lines start again at series-1.
+   */
   color: string;
   category: "trend" | "momentum" | "volume" | "volatility";
   /** Minimum number of bars required to compute the first indicator value. */
@@ -38,7 +53,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "MA20",
     description: "20-period simple moving average",
     pane: "main",
-    color: "#FFD700",
+    color: "series-1",
     category: "trend",
     minBars: 20,
   },
@@ -48,7 +63,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "MA50",
     description: "50-period simple moving average",
     pane: "main",
-    color: "#FF8C00",
+    color: "series-2",
     category: "trend",
     minBars: 50,
   },
@@ -58,7 +73,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "MA200",
     description: "200-period simple moving average",
     pane: "main",
-    color: "#FF4500",
+    color: "series-3",
     category: "trend",
     minBars: 200,
   },
@@ -68,7 +83,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "EMA9",
     description: "9-period exponential moving average",
     pane: "main",
-    color: "#00E5FF",
+    color: "series-4",
     category: "trend",
     minBars: 9,
   },
@@ -78,7 +93,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "EMA21",
     description: "21-period exponential moving average",
     pane: "main",
-    color: "#7C4DFF",
+    color: "series-5",
     category: "trend",
     minBars: 21,
   },
@@ -88,7 +103,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "BOLL",
     description: "20-period, 2σ bands",
     pane: "main",
-    color: "#9CA3AF",
+    color: "muted",
     category: "volatility",
     minBars: 20,
   },
@@ -98,7 +113,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "VWAP",
     description: "Volume-weighted average price (session)",
     pane: "main",
-    color: "#EC4899",
+    color: "series-6",
     category: "volume",
     minBars: 1,
   },
@@ -108,7 +123,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "VOL",
     description: "Trading volume histogram",
     pane: "sub",
-    color: "#6B7280",
+    color: "muted",
     category: "volume",
     minBars: 1,
   },
@@ -118,7 +133,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "RSI",
     description: "14-period RSI with 30/70 levels",
     pane: "sub",
-    color: "#A855F7",
+    color: "series-1",
     category: "momentum",
     minBars: 15,
   },
@@ -128,7 +143,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "MACD",
     description: "12/26/9 moving average convergence divergence",
     pane: "sub",
-    color: "#06B6D4",
+    color: "series-1",
     category: "momentum",
     minBars: 35,
   },
@@ -138,7 +153,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "STOCH",
     description: "14/3 stochastic oscillator",
     pane: "sub",
-    color: "#F59E0B",
+    color: "series-1",
     category: "momentum",
     minBars: 17,
   },
@@ -148,7 +163,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "ATR",
     description: "14-period ATR (volatility)",
     pane: "sub",
-    color: "#10B981",
+    color: "series-1",
     category: "volatility",
     minBars: 15,
   },
@@ -158,7 +173,7 @@ export const INDICATOR_CATALOG: Record<IndicatorId, IndicatorMeta> = {
     shortLabel: "OBV",
     description: "Cumulative volume flow",
     pane: "sub",
-    color: "#F97316",
+    color: "series-1",
     category: "volume",
     minBars: 2,
   },
@@ -176,6 +191,7 @@ export type DrawingTool =
 export interface DrawingBase {
   id: string;
   tool: DrawingTool;
+  /** A theme token name for new drawings; older saved drawings may hold a literal colour. See resolveColor(). */
   color: string;
 }
 
