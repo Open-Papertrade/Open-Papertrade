@@ -306,7 +306,8 @@ Outputs recall@k, MRR, faithfulness, and refusal accuracy — see the [FILINGS_G
 
 | Variable | Description | Default |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Backend base URL | `http://localhost:8000/api` |
+| `BACKEND_URL` | Where the frontend server forwards `/api` requests; read when `npm run dev` starts or `npm run build` runs | `http://localhost:8000` |
+| `NEXT_PUBLIC_API_URL` | Call a backend at another address directly instead of through `/api`; that backend must list this app in `CORS_ALLOWED_ORIGINS` | unset (`/api`) |
 
 ---
 
@@ -342,7 +343,7 @@ npm run typecheck                        # check types without building
 | `<PROVIDER>_API_KEY not set` on `/ask/` | `.env` not loaded or `LLM_PROVIDER` doesn't match the key you set. Restart the server after editing `.env`. |
 | `502` from `/api/filings/ask/` with `"llm_provider_error"` | LLM upstream error — check the JSON `detail` field for the actual message. Common causes: expired key, deprecated model slug, no credits. |
 | `Ticker not found on EDGAR` | EDGAR only lists US-registered public companies. Use the URL-paste method for a specific filing. |
-| Frontend shows "Failed to fetch" | Backend not running, wrong `NEXT_PUBLIC_API_URL`, or CORS. Confirm backend on `:8000` and check `CORS_ALLOWED_ORIGINS`. |
+| Frontend shows "Failed to fetch" | Backend not running, or `BACKEND_URL` / `NEXT_PUBLIC_API_URL` pointing elsewhere. Confirm the backend is on `:8000`; if you set `NEXT_PUBLIC_API_URL`, check `CORS_ALLOWED_ORIGINS`. |
 | Ingest job stuck at `pending` | First ingest downloads the embedding model (~90 MB). Watch backend logs. If offline, this hangs — retry when online. |
 | Hot-reload changes not showing | `rm -rf frontend-ui/.next` then `npm run dev`. Hard-refresh the browser (`Cmd/Ctrl+Shift+R`). |
 
