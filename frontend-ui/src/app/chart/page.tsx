@@ -114,64 +114,59 @@ function ChartPageContent() {
   };
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-4 py-6 px-8 overflow-auto">
+      <main className="app-main gap-4">
         {/* Header */}
-        <header className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-serif text-[28px] font-medium tracking-[-0.5px] text-[var(--text-primary)]">
-              Chart Analysis
-            </h1>
-            <p className="text-xs text-[var(--text-muted)]">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="flex flex-col gap-1 min-w-0">
+            <h1 className="page-title">Chart Analysis</h1>
+            <p className="page-sub">
               Multi-pane technical analysis with indicators, drawing tools, and saved layouts
             </p>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex flex-wrap items-center gap-2">
             <QuickSettings />
-            <div className="w-px h-6 bg-[var(--border-primary)]" />
-            <form onSubmit={handleSearch} className="flex items-center gap-2">
+            <span className="w-px h-6 bg-rule mx-1" aria-hidden="true" />
+            <form onSubmit={handleSearch} role="search" className="flex items-center gap-2">
               <div className="relative">
                 <Search
                   size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]"
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
                 />
                 <input
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search symbol…"
-                  className="pl-9 pr-3 py-2 rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] text-xs font-mono text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:border-[var(--accent-primary)] outline-none w-44"
+                  aria-label="Search symbol"
+                  className="field pl-9 w-44"
                 />
               </div>
-              <button
-                type="submit"
-                className="px-3 py-2 rounded-lg bg-[var(--accent-primary)] text-black text-xs font-semibold hover:brightness-110 transition-all"
-              >
+              <button type="submit" className="btn btn-primary">
                 Load
               </button>
             </form>
           </div>
         </header>
 
-        {/* Preset symbol chips */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Preset symbols: a one-of-many choice, so a segmented control */}
+        <div className="seg flex-wrap self-start max-w-full" role="group" aria-label="Preset symbols">
           {PRESET_SYMBOLS.map((s) => (
             <button
+              type="button"
               key={s.symbol}
               onClick={() => setSymbol(s.symbol)}
-              className={`px-3 py-1.5 rounded-md text-[11px] font-mono transition-all ${
-                symbol === s.symbol
-                  ? "bg-[var(--accent-primary)] text-black"
-                  : "bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50"
-              }`}
+              aria-pressed={symbol === s.symbol}
+              className={`seg-item ${symbol === s.symbol ? "is-active" : ""}`}
             >
               {s.symbol}
             </button>
           ))}
         </div>
 
-        {/* Chart — only mount after hydration so localStorage-derived state doesn't break SSR */}
+        {/* Chart: only mount after hydration so localStorage-derived state doesn't break SSR */}
         {hydrated ? (
           <AdvancedChart
             key={symbol}
@@ -182,18 +177,15 @@ function ChartPageContent() {
             height={620}
           />
         ) : (
-          <div
-            className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]"
-            style={{ height: 620 }}
-          />
+          <div className="panel" style={{ height: 620 }} />
         )}
 
         {/* Tip strip */}
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg text-[11px] text-[var(--text-muted)]">
-          <span className="text-[var(--accent-primary)]">Tip:</span>
+        <div className="panel flex items-baseline gap-3 px-4 py-2.5 text-xs text-muted">
+          <span className="font-semibold text-ink-2">Tip:</span>
           <span>
             Pick a drawing tool from the left toolbar, then click two points on the chart
-            (first click sets the start, second click completes). Press <kbd className="px-1.5 py-0.5 bg-[var(--bg-muted)] rounded text-[10px] font-mono">Esc</kbd> to cancel.
+            (first click sets the start, second click completes). Press <kbd>Esc</kbd> to cancel.
             Layouts auto-save per symbol.
           </span>
         </div>
