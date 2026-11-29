@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Loader2, Bot, User, Sparkles } from "lucide-react";
+import { Send, Loader2, Bot, User, AlertCircle } from "lucide-react";
 import { API_HOST } from "@/lib/api";
 
 interface Message {
@@ -21,6 +21,9 @@ const QUICK_PROMPTS = [
   "Give me a full coaching session",
   "What should I focus on this week?",
 ];
+
+// Inline code in sans: no monospace outside the wordmark.
+const codeChip = "font-sans font-medium text-ink-2 bg-paper-3 px-1 rounded-xs break-all";
 
 export default function CoachChat({ available, model }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -65,24 +68,24 @@ export default function CoachChat({ available, model }: Props) {
         ]);
       }
     } catch {
-      setError("Network error — check your connection");
+      setError("Network error. Check your connection.");
     }
     setLoading(false);
   };
 
   if (!available) {
     return (
-      <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-6 text-center space-y-3">
-        <Bot size={32} className="text-[var(--text-dim)] mx-auto" />
-        <p className="text-sm text-[var(--text-muted)]">
+      <div className="panel empty py-12">
+        <Bot size={28} aria-hidden="true" className="text-muted mb-1" />
+        <p className="empty-title">
           AI Coach requires an OpenRouter API key.
         </p>
-        <p className="text-xs text-[var(--text-dim)]">
-          Set <code className="font-mono bg-[var(--bg-muted)] px-1 rounded">OPENROUTER_API_KEY</code> in
+        <p className="text-xs text-muted max-w-md">
+          Set <code className={codeChip}>OPENROUTER_API_KEY</code> in
           your backend environment to enable conversational coaching.
         </p>
-        <p className="text-xs text-[var(--text-dim)]">
-          Free models like <code className="font-mono bg-[var(--bg-muted)] px-1 rounded">meta-llama/llama-4-maverick:free</code> are
+        <p className="text-xs text-muted max-w-md">
+          Free models like <code className={codeChip}>meta-llama/llama-4-maverick:free</code> are
           supported via OpenRouter.
         </p>
       </div>
@@ -90,35 +93,33 @@ export default function CoachChat({ available, model }: Props) {
   }
 
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col h-[500px]">
+    <section className="panel flex flex-col h-[500px]" aria-labelledby="coach-chat-title">
       {/* Header */}
-      <div className="px-5 py-3 border-b border-[var(--border-primary)] flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Sparkles size={16} className="text-[var(--accent-primary)]" />
-          <span className="text-sm font-medium text-[var(--text-primary)]">
-            AI Trade Coach
-          </span>
-        </div>
+      <div className="panel-head">
+        <h2 id="coach-chat-title" className="panel-title">
+          AI Trade Coach
+        </h2>
         {model && (
-          <span className="text-[10px] font-mono text-[var(--text-dim)]">
+          <span className="text-xs text-muted truncate">
             {model.split("/").pop()}
           </span>
         )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-auto px-5 py-4 space-y-4">
+      <div role="log" className="flex-1 overflow-auto px-5 py-4 space-y-4">
         {messages.length === 0 && (
-          <div className="space-y-4">
-            <p className="text-xs text-[var(--text-muted)] text-center">
+          <div className="flex flex-col items-center gap-4 py-2">
+            <p className="text-sm text-muted text-center">
               Ask me anything about your trading performance, habits, or how to improve.
             </p>
             <div className="flex flex-wrap gap-2 justify-center">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
+                  type="button"
                   onClick={() => sendMessage(prompt)}
-                  className="px-3 py-1.5 text-[11px] rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                  className="btn btn-secondary btn-sm"
                 >
                   {prompt}
                 </button>
@@ -135,41 +136,44 @@ export default function CoachChat({ available, model }: Props) {
             }`}
           >
             {msg.role === "assistant" && (
-              <div className="w-7 h-7 rounded-lg bg-[var(--accent-primary)]/10 flex items-center justify-center shrink-0">
-                <Bot size={14} className="text-[var(--accent-primary)]" />
-              </div>
+              <span className="avatar w-7 h-7" aria-hidden="true">
+                <Bot size={14} />
+              </span>
             )}
             <div
-              className={`max-w-[80%] px-4 py-2.5 rounded-xl text-xs leading-relaxed ${
+              className={`relative max-w-[80%] px-4 py-2.5 rounded-xl text-sm leading-relaxed ${
                 msg.role === "user"
-                  ? "bg-[var(--accent-primary)] text-white"
-                  : "bg-[var(--bg-muted)] text-[var(--text-secondary)]"
+                  ? "bg-paper-3 text-ink"
+                  : "panel text-ink-2"
               }`}
             >
+              <span className="visually-hidden">{msg.role === "user" ? "You: " : "Coach: "}</span>
               <div className="whitespace-pre-wrap">{msg.content}</div>
             </div>
             {msg.role === "user" && (
-              <div className="w-7 h-7 rounded-lg bg-[var(--bg-muted)] flex items-center justify-center shrink-0">
-                <User size={14} className="text-[var(--text-muted)]" />
-              </div>
+              <span className="avatar w-7 h-7" aria-hidden="true">
+                <User size={14} />
+              </span>
             )}
           </div>
         ))}
 
         {loading && (
-          <div className="flex gap-3">
-            <div className="w-7 h-7 rounded-lg bg-[var(--accent-primary)]/10 flex items-center justify-center shrink-0">
-              <Bot size={14} className="text-[var(--accent-primary)]" />
-            </div>
-            <div className="px-4 py-2.5 rounded-xl bg-[var(--bg-muted)]">
-              <Loader2 size={14} className="animate-spin text-[var(--text-muted)]" />
+          <div className="flex gap-3" role="status">
+            <span className="avatar w-7 h-7" aria-hidden="true">
+              <Bot size={14} />
+            </span>
+            <div className="panel relative rounded-xl px-4 py-2.5">
+              <Loader2 size={14} aria-hidden="true" className="animate-spin text-muted" />
+              <span className="visually-hidden">The coach is replying…</span>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="text-xs text-[var(--accent-red)] text-center">
-            {error}
+          <div role="alert" className="notice notice-error w-fit max-w-full mx-auto text-xs">
+            <AlertCircle size={14} aria-hidden="true" className="text-error shrink-0 mt-px" />
+            <span>{error}</span>
           </div>
         )}
 
@@ -177,7 +181,7 @@ export default function CoachChat({ available, model }: Props) {
       </div>
 
       {/* Input */}
-      <div className="px-4 py-3 border-t border-[var(--border-primary)]">
+      <div className="px-4 py-3 border-t border-rule">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -188,19 +192,22 @@ export default function CoachChat({ available, model }: Props) {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask your coach..."
+            placeholder="Ask your coach…"
+            aria-label="Ask your coach"
             disabled={loading}
-            className="flex-1 px-4 py-2.5 text-sm bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50 placeholder:text-[var(--text-dim)]"
+            className="field flex-1 min-w-0"
           />
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="p-2.5 rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity disabled:opacity-30"
+            aria-label="Send message"
+            title="Send"
+            className="btn btn-primary aspect-square px-0 shrink-0"
           >
-            <Send size={16} />
+            <Send size={16} aria-hidden="true" />
           </button>
         </form>
       </div>
-    </div>
+    </section>
   );
 }
