@@ -20,76 +20,68 @@ interface Props {
 }
 
 export default function PatternCard({ pattern }: Props) {
-  const severityStyles: Record<string, { border: string; bg: string; icon: React.ReactNode }> = {
+  // Severity is a state, so it reads as a tag in the status colours (error, warn, success), never the
+  // up/down figure colours; there is no .tag-error/.tag-success, so those two are composed from utilities.
+  // The backend's emoji (`pattern.icon`) is not shown.
+  const severityStyles: Record<string, { tag: string; icon: React.ReactNode }> = {
     danger: {
-      border: "border-[var(--accent-red)]/30",
-      bg: "bg-[var(--accent-red)]/5",
-      icon: <AlertCircle size={14} className="text-[var(--accent-red)]" />,
+      tag: "bg-error/15 text-error",
+      icon: <AlertCircle size={12} aria-hidden="true" />,
     },
     warning: {
-      border: "border-yellow-500/30",
-      bg: "bg-yellow-500/5",
-      icon: <AlertTriangle size={14} className="text-yellow-500" />,
+      tag: "tag-warn",
+      icon: <AlertTriangle size={12} aria-hidden="true" />,
     },
     info: {
-      border: "border-blue-500/30",
-      bg: "bg-blue-500/5",
-      icon: <Info size={14} className="text-blue-500" />,
+      tag: "",
+      icon: <Info size={12} aria-hidden="true" />,
     },
     positive: {
-      border: "border-[var(--accent-green)]/30",
-      bg: "bg-[var(--accent-green)]/5",
-      icon: <CheckCircle size={14} className="text-[var(--accent-green)]" />,
+      tag: "bg-success/15 text-success",
+      icon: <CheckCircle size={12} aria-hidden="true" />,
     },
   };
 
   const style = severityStyles[pattern.severity] || severityStyles.info;
 
   return (
-    <div
-      className={`rounded-xl border p-4 space-y-3 ${style.border} ${style.bg}`}
-    >
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">{pattern.icon}</span>
-          <div>
-            <h4 className="text-sm font-medium text-[var(--text-primary)]">
-              {pattern.name}
-            </h4>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              {style.icon}
-              <span className="text-[10px] text-[var(--text-muted)] capitalize">
-                {pattern.severity}
-              </span>
-              {pattern.frequency > 0 && (
-                <span className="text-[10px] text-[var(--text-dim)]">
-                  &middot; {pattern.occurrences}/{pattern.total} trades ({pattern.frequency}%)
-                </span>
-              )}
-            </div>
-          </div>
+    <div className="panel p-4 flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <h4 className="text-sm font-semibold text-ink">
+          {pattern.name}
+        </h4>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className={`tag ${style.tag} capitalize`}>
+            {style.icon}
+            {pattern.severity}
+          </span>
+          {pattern.frequency > 0 && (
+            <span className="text-xs text-muted tabular-nums">
+              {pattern.occurrences}/{pattern.total} trades ({pattern.frequency}%)
+            </span>
+          )}
         </div>
       </div>
 
-      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+      <p className="text-sm text-ink-2 leading-relaxed">
         {pattern.description}
       </p>
 
       {pattern.examples.length > 0 && (
-        <div className="space-y-1">
+        <ul className="flex flex-col gap-1">
           {pattern.examples.map((ex, i) => (
-            <div
+            <li
               key={i}
-              className="text-[10px] font-mono text-[var(--text-dim)] bg-[var(--bg-muted)] px-2 py-1 rounded"
+              className="text-xs tabular-nums text-muted bg-paper-3 px-2 py-1 rounded-sm"
             >
               {ex}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      <div className="pt-2 border-t border-[var(--border-primary)]">
-        <p className="text-[11px] text-[var(--accent-primary)] font-medium">
+      <div className="pt-3 border-t border-rule">
+        <p className="text-sm font-medium text-ink">
           {pattern.advice}
         </p>
       </div>
