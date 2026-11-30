@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Loader2,
   Brain,
-  TrendingUp,
+  AlertCircle,
   AlertTriangle,
   Lightbulb,
   MessageSquare,
@@ -58,12 +58,12 @@ export default function CoachingPage() {
 
   if (loading) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 size={32} className="animate-spin text-[var(--accent-primary)]" />
-            <span className="text-xs text-[var(--text-muted)]">Analyzing your trading...</span>
+        <main className="app-main items-center justify-center">
+          <div role="status" className="flex flex-col items-center gap-3">
+            <Loader2 size={24} aria-hidden="true" className="animate-spin text-muted" />
+            <span className="text-sm text-muted">Analyzing your trading…</span>
           </div>
         </main>
       </div>
@@ -72,13 +72,16 @@ export default function CoachingPage() {
 
   if (error) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex flex-col items-center justify-center gap-4">
-          <p className="text-sm text-[var(--accent-red)]">{error}</p>
-          <button onClick={loadDashboard} className="text-xs text-[var(--accent-primary)] hover:underline">
-            Retry
-          </button>
+        <main className="app-main items-center justify-center">
+          <div role="alert" className="notice notice-error items-center w-full max-w-md">
+            <AlertCircle size={16} aria-hidden="true" className="text-error shrink-0" />
+            <p className="flex-1 min-w-0">{error}</p>
+            <button type="button" onClick={loadDashboard} className="btn btn-secondary btn-sm shrink-0">
+              Retry
+            </button>
+          </div>
         </main>
       </div>
     );
@@ -94,39 +97,38 @@ export default function CoachingPage() {
   const positivePatterns = patterns.filter((p: any) => p.severity === "positive");
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="AI Coach"
           subtitle="Personalized insights, behavioral analysis, and trading improvement"
         />
 
         {!hasData ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-            <Brain size={48} className="text-[var(--text-dim)]" />
-            <p className="text-sm text-[var(--text-muted)]">
+          <div className="panel empty py-20">
+            <Brain size={28} aria-hidden="true" className="text-muted mb-1" />
+            <p className="max-w-md">
               {portfolio?.message || "Make some trades to unlock coaching insights."}
             </p>
           </div>
         ) : (
           <>
-            {/* Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] w-fit">
+            {/* Tabs: the decorative icons drop on phones so all four tabs fit at 390px. */}
+            <div role="tablist" aria-label="AI Coach" className="tabs">
               {([
-                { key: "overview", label: "Overview", icon: <BarChart3 size={12} /> },
-                { key: "patterns", label: `Patterns (${patterns.length})`, icon: <AlertTriangle size={12} /> },
-                { key: "tips", label: `Tips (${tips.length})`, icon: <Lightbulb size={12} /> },
-                { key: "chat", label: "AI Chat", icon: <MessageSquare size={12} /> },
+                { key: "overview", label: "Overview", icon: <BarChart3 size={14} aria-hidden="true" className="max-sm:hidden" /> },
+                { key: "patterns", label: `Patterns (${patterns.length})`, icon: <AlertTriangle size={14} aria-hidden="true" className="max-sm:hidden" /> },
+                { key: "tips", label: `Tips (${tips.length})`, icon: <Lightbulb size={14} aria-hidden="true" className="max-sm:hidden" /> },
+                { key: "chat", label: "AI Chat", icon: <MessageSquare size={14} aria-hidden="true" className="max-sm:hidden" /> },
               ] as { key: Tab; label: string; icon: React.ReactNode }[]).map((t) => (
                 <button
                   key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
                   onClick={() => setTab(t.key)}
-                  className={`flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors ${
-                    tab === t.key
-                      ? "bg-[var(--accent-primary)] text-white"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
+                  className={`tab tabular-nums ${tab === t.key ? "is-active" : ""}`}
                 >
                   {t.icon} {t.label}
                 </button>
@@ -135,11 +137,11 @@ export default function CoachingPage() {
 
             {/* ── Overview Tab ── */}
             {tab === "overview" && (
-              <div className="flex gap-6">
+              <div className="flex flex-col xl:flex-row gap-6">
                 {/* Left: Stats + Quick Insights */}
-                <div className="flex-1 space-y-5">
+                <div className="flex-1 min-w-0 flex flex-col gap-6">
                   {/* Quick Stats */}
-                  <div className="grid grid-cols-4 gap-4">
+                  <div className="stat-strip grid-cols-2 md:grid-cols-4">
                     <StatCard label="Total Trades" value={String(summary.totalTrades)} />
                     <StatCard
                       label="Win Rate"
@@ -150,6 +152,7 @@ export default function CoachingPage() {
                       label="Return"
                       value={`${summary.totalReturnPct >= 0 ? "+" : ""}${summary.totalReturnPct}%`}
                       positive={summary.totalReturnPct >= 0}
+                      signed
                     />
                     <StatCard
                       label="Avg Hold"
@@ -159,71 +162,74 @@ export default function CoachingPage() {
 
                   {/* Warning Patterns */}
                   {warningPatterns.length > 0 && (
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide flex items-center gap-2">
-                        <AlertTriangle size={12} className="text-yellow-500" />
-                        AREAS TO WATCH
+                    <section className="flex flex-col gap-3">
+                      <h3 className="text-lg font-semibold text-ink">
+                        Areas to watch
                       </h3>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                         {warningPatterns.slice(0, 4).map((p: any) => (
                           <PatternCard key={p.id} pattern={p} />
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
 
                   {/* Positive Patterns */}
                   {positivePatterns.length > 0 && (
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide flex items-center gap-2">
-                        <TrendingUp size={12} className="text-[var(--accent-green)]" />
-                        WHAT YOU&apos;RE DOING WELL
+                    <section className="flex flex-col gap-3">
+                      <h3 className="text-lg font-semibold text-ink">
+                        What you’re doing well
                       </h3>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                         {positivePatterns.map((p: any) => (
                           <PatternCard key={p.id} pattern={p} />
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
 
                   {/* Top Tips */}
                   {tips.length > 0 && (
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide flex items-center gap-2">
-                        <Lightbulb size={12} className="text-[var(--accent-primary)]" />
-                        TOP RECOMMENDATIONS
+                    <section className="flex flex-col gap-3">
+                      <h3 className="text-lg font-semibold text-ink">
+                        Top recommendations
                       </h3>
-                      <div className="space-y-2">
+                      <div className="flex flex-col gap-2">
                         {tips.slice(0, 3).map((tip: any) => (
                           <TipCard key={tip.id} tip={tip} />
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
                 </div>
 
                 {/* Right: Score Radar */}
-                <div className="w-[320px] shrink-0 space-y-5">
+                <div className="w-full xl:w-[320px] shrink-0 flex flex-col gap-5">
                   {scoreData && (
-                    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
-                      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide mb-4">
-                        TRADING SCORE
-                      </h3>
-                      <ScoreRadar
-                        scores={scoreData.scores}
-                        overall={scoreData.overall}
-                        grade={scoreData.grade}
-                      />
-                    </div>
+                    <section className="panel" aria-labelledby="coach-score-title">
+                      <div className="panel-head">
+                        <h3 id="coach-score-title" className="panel-title">
+                          Trading score
+                        </h3>
+                      </div>
+                      <div className="panel-body">
+                        <ScoreRadar
+                          scores={scoreData.scores}
+                          overall={scoreData.overall}
+                          grade={scoreData.grade}
+                        />
+                      </div>
+                    </section>
                   )}
 
                   {/* Portfolio Summary */}
-                  <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-3">
-                    <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-                      PORTFOLIO SNAPSHOT
-                    </h3>
-                    <div className="space-y-2">
+                  <section className="panel" aria-labelledby="coach-snapshot-title">
+                    <div className="panel-head">
+                      <h3 id="coach-snapshot-title" className="panel-title">
+                        Portfolio snapshot
+                      </h3>
+                    </div>
+                    <div className="panel-body flex flex-col gap-2.5">
                       <SummaryRow label="Net Worth" value={`$${summary.netWorth?.toLocaleString()}`} />
                       <SummaryRow label="Realized P&L" value={`$${summary.realizedPnl?.toLocaleString()}`}
                         positive={summary.realizedPnl >= 0} />
@@ -231,39 +237,41 @@ export default function CoachingPage() {
                       <SummaryRow label="Holdings" value={String(summary.holdingsCount)} />
                       <SummaryRow label="Avg Trade Size" value={`$${summary.avgTradeSize?.toLocaleString()}`} />
                     </div>
-                  </div>
+                  </section>
 
                   {/* Concentration */}
                   {portfolio.concentration?.breakdown && Object.keys(portfolio.concentration.breakdown).length > 0 && (
-                    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-3">
-                      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-                        CONCENTRATION
-                      </h3>
-                      <div className="space-y-2">
+                    <section className="panel" aria-labelledby="coach-concentration-title">
+                      <div className="panel-head">
+                        <h3 id="coach-concentration-title" className="panel-title">
+                          Concentration
+                        </h3>
+                      </div>
+                      <div className="panel-body flex flex-col gap-3">
                         {Object.entries(portfolio.concentration.breakdown)
                           .sort(([, a]: any, [, b]: any) => b - a)
                           .slice(0, 5)
                           .map(([sym, pct]: any) => (
-                            <div key={sym} className="space-y-1">
-                              <div className="flex justify-between text-[11px]">
-                                <span className="font-mono text-[var(--text-secondary)]">{sym}</span>
-                                <span className={`font-mono ${pct > 30 ? "text-[var(--accent-red)]" : "text-[var(--text-muted)]"}`}>
+                            <div key={sym} className="flex flex-col gap-1">
+                              <div className="flex justify-between text-xs">
+                                <span className="ticker">{sym}</span>
+                                <span className={`tabular-nums ${pct > 30 ? "text-warn" : "text-muted"}`}>
                                   {pct}%
                                 </span>
                               </div>
-                              <div className="h-1.5 bg-[var(--bg-muted)] rounded-full overflow-hidden">
+                              <div className="h-1.5 bg-paper-3 rounded-full overflow-hidden" aria-hidden="true">
                                 <div
                                   className="h-full rounded-full"
                                   style={{
                                     width: `${pct}%`,
-                                    backgroundColor: pct > 30 ? "var(--accent-red)" : "var(--accent-primary)",
+                                    backgroundColor: pct > 30 ? "var(--color-warn)" : "var(--color-accent)",
                                   }}
                                 />
                               </div>
                             </div>
                           ))}
                       </div>
-                    </div>
+                    </section>
                   )}
                 </div>
               </div>
@@ -271,13 +279,12 @@ export default function CoachingPage() {
 
             {/* ── Patterns Tab ── */}
             {tab === "patterns" && (
-              <div className="space-y-4">
+              <div>
                 {patterns.length === 0 ? (
-                  <div className="flex flex-col items-center py-16 gap-3 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-                    <Brain size={40} className="text-[var(--text-dim)]" />
-                    <p className="text-sm text-[var(--text-muted)]">
-                      No patterns detected yet. Keep trading and patterns will emerge.
-                    </p>
+                  <div className="panel empty py-16">
+                    <Brain size={28} aria-hidden="true" className="text-muted mb-1" />
+                    <p className="empty-title">No patterns detected yet</p>
+                    <p className="text-xs text-muted">Keep trading and patterns will emerge.</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -291,7 +298,7 @@ export default function CoachingPage() {
 
             {/* ── Tips Tab ── */}
             {tab === "tips" && (
-              <div className="space-y-3 max-w-3xl">
+              <div className="flex flex-col gap-3 max-w-3xl">
                 {tips.map((tip: any) => (
                   <TipCard key={tip.id} tip={tip} />
                 ))}
@@ -309,38 +316,39 @@ export default function CoachingPage() {
   );
 }
 
-function StatCard({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
+// Only `signed` figures (returns) take the up/down colours; a rate stays in ink.
+function StatCard({ label, value, positive, signed }: { label: string; value: string; positive?: boolean; signed?: boolean }) {
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-      <span className="text-[10px] font-medium text-[var(--text-muted)] tracking-wide">
+    <div className="stat">
+      <span className="label">
         {label}
       </span>
-      <div
-        className={`font-mono text-xl font-semibold mt-1 ${
-          positive === undefined
-            ? "text-[var(--text-primary)]"
+      <span
+        className={`figure-lg ${
+          positive === undefined || !signed
+            ? ""
             : positive
-            ? "text-[var(--accent-green)]"
-            : "text-[var(--accent-red)]"
+            ? "up"
+            : "down"
         }`}
       >
         {value}
-      </div>
+      </span>
     </div>
   );
 }
 
 function SummaryRow({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-[11px] text-[var(--text-muted)]">{label}</span>
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-muted">{label}</span>
       <span
-        className={`text-[11px] font-mono font-medium ${
+        className={`text-sm tabular-nums font-medium ${
           positive === undefined
-            ? "text-[var(--text-primary)]"
+            ? "text-ink"
             : positive
-            ? "text-[var(--accent-green)]"
-            : "text-[var(--accent-red)]"
+            ? "text-up"
+            : "text-down"
         }`}
       >
         {value}
