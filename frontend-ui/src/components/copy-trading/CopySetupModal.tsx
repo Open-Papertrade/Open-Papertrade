@@ -63,50 +63,55 @@ export default function CopySetupModal({ username, displayName, onClose, onSucce
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-[440px] bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-6 space-y-5">
+    <div className="scrim fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="copy-setup-title"
+        className="dialog w-full max-w-[440px] max-h-full overflow-y-auto p-6 flex flex-col gap-5"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-serif font-medium text-[var(--text-primary)]">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="copy-setup-title" className="text-lg font-semibold text-ink">
               {mode === "mirror" ? "Mirror Portfolio" : "Start Copy Trading"}
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            </h2>
+            <p className="text-xs text-muted mt-0.5">
               {mode === "mirror" ? "Replicate" : "Auto-copy"} {displayName}&apos;s trades
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-dim)]">
-            <X size={16} />
+          <button type="button" onClick={onClose} aria-label="Close" title="Close" className="btn btn-ghost btn-icon -mr-2 -mt-1">
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 
         {/* Form */}
-        <div className="space-y-4">
+        <div className="flex flex-col gap-5">
           <div>
-            <label className="text-xs text-[var(--text-muted)] block mb-1">Allocate Funds ($)</label>
+            <label htmlFor="copy-setup-funds" className="field-label">Allocate Funds ($)</label>
             <input
+              id="copy-setup-funds"
               type="number"
               value={allocatedFunds}
               onChange={(e) => setAllocatedFunds(parseInt(e.target.value) || 0)}
-              className="w-full px-3 py-2 text-sm font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded-lg border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              aria-describedby="copy-setup-funds-help"
+              className="field tabular-nums"
             />
-            <p className="text-[10px] text-[var(--text-dim)] mt-1">
+            <p id="copy-setup-funds-help" className="field-help">
               This amount is reserved from your buying power for copy trading.
             </p>
           </div>
 
           <div>
-            <label className="text-xs text-[var(--text-muted)] block mb-1">Trade Delay</label>
-            <div className="flex gap-2">
+            <span id="copy-setup-delay" className="field-label">Trade Delay</span>
+            <div className="seg w-full" role="group" aria-labelledby="copy-setup-delay">
               {DELAYS.map((d) => (
                 <button
+                  type="button"
                   key={d.value}
                   onClick={() => setTradeDelay(d.value)}
-                  className={`flex-1 px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
-                    tradeDelay === d.value
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
-                      : "border-[var(--border-primary)] text-[var(--text-secondary)]"
-                  }`}
+                  aria-pressed={tradeDelay === d.value}
+                  className={`seg-item flex-1 tabular-nums ${tradeDelay === d.value ? "is-active" : ""}`}
                 >
                   {d.label}
                 </button>
@@ -117,50 +122,59 @@ export default function CopySetupModal({ username, displayName, onClose, onSucce
           {mode === "copy" && (
             <>
               <div>
-                <label className="text-xs text-[var(--text-muted)] block mb-1">
+                <label htmlFor="copy-setup-max" className="field-label tabular-nums">
                   Max per trade: {maxTradePercent}%
                 </label>
                 <input
+                  id="copy-setup-max"
                   type="range"
                   min={5}
                   max={50}
                   value={maxTradePercent}
                   onChange={(e) => setMaxTradePercent(parseInt(e.target.value))}
-                  className="w-full accent-[var(--accent-primary)]"
+                  className="w-full accent-accent"
                 />
-                <div className="flex justify-between text-[9px] text-[var(--text-dim)]">
+                <div className="flex justify-between text-xs text-muted tabular-nums">
                   <span>5% (safe)</span>
                   <span>50% (aggressive)</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-[var(--text-primary)]">Proportional Sizing</span>
-                  <p className="text-[10px] text-[var(--text-dim)]">Scale trades relative to your allocated funds</p>
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <span id="copy-setup-proportional" className="text-sm font-medium text-ink">Proportional Sizing</span>
+                  <p className="text-xs text-muted">Scale trades relative to your allocated funds</p>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={proportionalSizing}
+                  aria-labelledby="copy-setup-proportional"
                   onClick={() => setProportionalSizing(!proportionalSizing)}
-                  className={`w-10 h-5 rounded-full transition-colors ${
-                    proportionalSizing ? "bg-[var(--accent-primary)]" : "bg-[var(--bg-muted)]"
+                  className={`shrink-0 w-10 h-5 rounded-full transition-colors ${
+                    proportionalSizing ? "bg-accent" : "bg-field"
                   }`}
                 >
-                  <div className={`w-4 h-4 rounded-full bg-white transition-transform mx-0.5 ${proportionalSizing ? "translate-x-5" : ""}`} />
+                  <span aria-hidden="true" className={`block w-4 h-4 rounded-full bg-chalk transition-transform mx-0.5 ${proportionalSizing ? "translate-x-5" : ""}`} />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-[var(--text-primary)]">Copy Sells</span>
-                  <p className="text-[10px] text-[var(--text-dim)]">Auto-sell when the trader sells</p>
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <span id="copy-setup-sells" className="text-sm font-medium text-ink">Copy Sells</span>
+                  <p className="text-xs text-muted">Auto-sell when the trader sells</p>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={copySells}
+                  aria-labelledby="copy-setup-sells"
                   onClick={() => setCopySells(!copySells)}
-                  className={`w-10 h-5 rounded-full transition-colors ${
-                    copySells ? "bg-[var(--accent-primary)]" : "bg-[var(--bg-muted)]"
+                  className={`shrink-0 w-10 h-5 rounded-full transition-colors ${
+                    copySells ? "bg-accent" : "bg-field"
                   }`}
                 >
-                  <div className={`w-4 h-4 rounded-full bg-white transition-transform mx-0.5 ${copySells ? "translate-x-5" : ""}`} />
+                  <span aria-hidden="true" className={`block w-4 h-4 rounded-full bg-chalk transition-transform mx-0.5 ${copySells ? "translate-x-5" : ""}`} />
                 </button>
               </div>
             </>
@@ -168,20 +182,21 @@ export default function CopySetupModal({ username, displayName, onClose, onSucce
         </div>
 
         {error && (
-          <div className="text-xs text-[var(--accent-red)] bg-[var(--accent-red)]/10 px-3 py-2 rounded-lg">
+          <div role="alert" className="notice notice-error text-xs">
             {error}
           </div>
         )}
 
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={loading || allocatedFunds <= 0}
-          className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity disabled:opacity-40"
+          className="btn btn-primary btn-block tabular-nums"
         >
           {loading ? (
-            <Loader2 size={16} className="animate-spin" />
+            <Loader2 size={16} aria-hidden="true" className="animate-spin" />
           ) : (
-            <Zap size={16} />
+            <Zap size={16} aria-hidden="true" />
           )}
           {mode === "mirror"
             ? `Mirror Portfolio ($${allocatedFunds.toLocaleString()})`
