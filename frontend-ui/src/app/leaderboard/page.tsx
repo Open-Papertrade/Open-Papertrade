@@ -3,8 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
-  Trophy, Crown, Medal, Loader2, Globe, Users, ArrowUpRight, TrendingUp,
-  TrendingDown, Sparkles,
+  Trophy, Loader2, Globe, Users, ArrowUpRight, TrendingUp, TrendingDown,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
@@ -22,17 +21,10 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'xp', label: 'XP' },
 ];
 
-// Rank → accent colour. Used for the level pill and the podium ring.
-const RANK_COLORS: Record<string, string> = {
-  'Retail Trader':      '#6B7280',
-  'Day Trader':         '#3B82F6',
-  'Swing Trader':       '#22C55E',
-  'Floor Trader':       '#A855F7',
-  'Fund Manager':       '#F59E0B',
-  'Market Maker':       '#EF4444',
-  'Wall Street Legend': '#FFD700',
-};
-const rankColor = (rank: string) => RANK_COLORS[rank] || '#6B7280';
+// The ranking table: one grid for the head and every row. Below its natural width it scrolls
+// inside its panel rather than squeezing the columns.
+const TABLE_COLS = "grid grid-cols-[64px_minmax(220px,1fr)_180px_120px_130px_100px_100px] gap-4 px-6";
+const TABLE_MIN_W = "min-w-[1058px]";
 
 export default function LeaderboardPage() {
   const { user } = usePortfolio();
@@ -79,55 +71,41 @@ export default function LeaderboardPage() {
   const rest = leaderboard.slice(3);
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Leaderboard"
           subtitle="Compete with other traders and climb the ranks"
         />
 
-        {/* ── Your rank card ─────────────────────────────────────────── */}
+        {/* ── Your rank ──────────────────────────────────────────────── */}
         {stats && (
-          <div className="relative shrink-0 bg-[var(--bg-card)] rounded-2xl p-6 border border-[var(--border-primary)]">
-            <div
-              className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-30 pointer-events-none blur-2xl"
-              style={{
-                background:
-                  "radial-gradient(circle, var(--accent-primary) 0%, transparent 70%)",
-              }}
-              aria-hidden
-            />
-            <div className="relative flex items-center gap-3 mb-5">
-              <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/30 flex items-center justify-center">
-                <Trophy size={14} className="text-[var(--accent-primary)]" />
-              </div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          <section className="panel overflow-hidden" aria-labelledby="lb-your-rank">
+            <div className="panel-head">
+              <h2 id="lb-your-rank" className="panel-title">
                 Your rank
               </h2>
               {currentUserEntry && (
-                <span className="ml-auto text-[11px] font-mono text-[var(--text-muted)]">
+                <span className="text-xs tabular-nums text-muted">
                   {currentUserEntry.position} of {totalTraders}
                 </span>
               )}
             </div>
 
-            <div className="relative grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
               <StatTile
                 label="Position"
                 value={currentUserEntry ? `#${currentUserEntry.position}` : '--'}
-                accent
               />
               <StatTile
                 label="Level"
                 value={`Lv.${stats.rank.level}`}
                 sub={stats.rank.rank}
-                color={rankColor(stats.rank.rank)}
               />
               <StatTile
                 label="XP"
                 value={stats.rank.xp.toLocaleString()}
-                accent
               />
               <StatTile
                 label="Return"
@@ -136,86 +114,92 @@ export default function LeaderboardPage() {
                     ? `${currentUserEntry.portfolioReturn >= 0 ? '+' : ''}${currentUserEntry.portfolioReturn}%`
                     : '--'
                 }
-                color={
-                  (currentUserEntry?.portfolioReturn ?? 0) >= 0
-                    ? 'var(--accent-green)'
-                    : 'var(--accent-red)'
+                tone={
+                  currentUserEntry
+                    ? (currentUserEntry.portfolioReturn >= 0 ? 'up' : 'down')
+                    : undefined
                 }
               />
-              <StatTile label="Win Rate" value={`${stats.winRate}%`} color="var(--accent-green)" />
+              <StatTile label="Win Rate" value={`${stats.winRate}%`} />
               <StatTile label="Trades" value={String(stats.totalTrades)} />
             </div>
-          </div>
+          </section>
         )}
 
         {/* ── Filter bar ─────────────────────────────────────────────── */}
-        <div className="shrink-0 flex items-center gap-3 flex-wrap">
-          <div className="flex gap-1 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] p-1">
-            <ScopeButton active={scope === 'global'} onClick={() => setScope('global')} icon={<Globe size={13} />}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="seg" role="group" aria-label="Scope">
+            <ScopeButton active={scope === 'global'} onClick={() => setScope('global')} icon={<Globe size={13} aria-hidden="true" />}>
               Global
             </ScopeButton>
-            <ScopeButton active={scope === 'friends'} onClick={() => setScope('friends')} icon={<Users size={13} />}>
+            <ScopeButton active={scope === 'friends'} onClick={() => setScope('friends')} icon={<Users size={13} aria-hidden="true" />}>
               Friends
             </ScopeButton>
           </div>
 
-          <div className="w-px h-5 bg-[var(--border-primary)]" />
+          <span className="hidden sm:block w-px h-5 bg-rule" aria-hidden="true" />
 
-          <span className="text-xs font-medium text-[var(--text-muted)]">Sort by</span>
-          <div className="flex gap-1.5 flex-wrap">
-            {SORT_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => setSortBy(opt.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  sortBy === opt.value
-                    ? "bg-[var(--accent-primary)] text-white shadow-sm shadow-[var(--accent-primary)]/30"
-                    : "bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+            <span id="lb-sort-label" className="label">Sort by</span>
+            <div className="seg" role="group" aria-labelledby="lb-sort-label">
+              {SORT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSortBy(opt.value)}
+                  aria-pressed={sortBy === opt.value}
+                  className={`seg-item ${sortBy === opt.value ? "is-active" : ""}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="ml-auto text-[11px] font-mono text-[var(--text-dim)]">
+          <div className="ml-auto text-xs tabular-nums text-muted">
             {isLoading ? '…' : `${leaderboard.length} of ${totalTraders} traders`}
           </div>
         </div>
 
         {/* ── Loading ────────────────────────────────────────────────── */}
         {isLoading && (
-          <div className="shrink-0 flex items-center justify-center py-20">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
+          <div className="flex items-center justify-center py-20" role="status" aria-label="Loading leaderboard">
+            <Loader2 aria-hidden="true" className="w-6 h-6 animate-spin motion-reduce:animate-none text-accent" />
           </div>
         )}
 
         {/* ── Empty state ────────────────────────────────────────────── */}
         {!isLoading && leaderboard.length === 0 && (
-          <div className="shrink-0 bg-[var(--bg-card)] rounded-2xl border border-[var(--border-primary)] flex flex-col items-center justify-center py-16 gap-3">
-            {scope === 'friends' ? (
-              <>
-                <Users size={40} className="text-[var(--text-dim)]" />
-                <p className="text-sm text-[var(--text-muted)]">No friends on the leaderboard yet.</p>
-                <Link href="/friends" className="text-xs text-[var(--accent-primary)] hover:underline">
-                  Find and add friends
-                </Link>
-              </>
-            ) : (
-              <>
-                <Trophy size={40} className="text-[var(--text-dim)]" />
-                <p className="text-sm text-[var(--text-muted)]">No traders yet. Be the first!</p>
-              </>
-            )}
+          <div className="panel">
+            <div className="empty py-16">
+              {scope === 'friends' ? (
+                <>
+                  <Users size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="empty-title">No friends on the leaderboard yet.</span>
+                  <Link
+                    href="/friends"
+                    className="text-sm font-medium text-accent rounded-sm hover:underline focus-visible:underline underline-offset-4"
+                  >
+                    Find and add friends
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Trophy size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="empty-title">No traders yet. Be the first!</span>
+                </>
+              )}
+            </div>
           </div>
         )}
 
         {/* ── Podium ─────────────────────────────────────────────────── */}
         {!isLoading && podium.length > 0 && (
-          <div className="shrink-0 grid md:grid-cols-3 gap-4">
-            {/* Reorder visually so #1 sits between #2 and #3 on desktop */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* #1 sits between #2 and #3 on desktop and first on a phone; an empty
+                place keeps its column so a short podium does not slide sideways. */}
             {[podium[1], podium[0], podium[2]].map((entry, i) => {
-              if (!entry) return <div key={`ph-${i}`} className="hidden md:block" />;
+              if (!entry) return <div key={`ph-${i}`} className={`hidden md:block ${PLACEHOLDER_ORDER[i]}`} />;
               const rank = entry.position;
               return (
                 <PodiumCard key={entry.userId} entry={entry} sortBy={sortBy}
@@ -228,28 +212,32 @@ export default function LeaderboardPage() {
 
         {/* ── Rest of the table ──────────────────────────────────────── */}
         {!isLoading && rest.length > 0 && (
-          <div className="shrink-0 bg-[var(--bg-card)] rounded-2xl border border-[var(--border-primary)] overflow-hidden">
-            {/* Header */}
-            <div className="hidden md:grid grid-cols-[64px_minmax(220px,1fr)_180px_120px_130px_100px_100px] gap-4 px-6 py-3 border-b border-[var(--border-primary)] bg-[var(--bg-card-inner)]">
-              <ColHead>Rank</ColHead>
-              <ColHead>Trader</ColHead>
-              <ColHead>Level</ColHead>
-              <ColHead align="right">Return %</ColHead>
-              <ColHead align="right">Profit</ColHead>
-              <ColHead align="center">Trades</ColHead>
-              <ColHead align="center">Win Rate</ColHead>
-            </div>
+          <div className="panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <div className={TABLE_MIN_W}>
+                {/* Header */}
+                <div className={`${TABLE_COLS} py-2.5 border-b border-rule`}>
+                  <ColHead>Rank</ColHead>
+                  <ColHead>Trader</ColHead>
+                  <ColHead>Level</ColHead>
+                  <ColHead align="right">Return %</ColHead>
+                  <ColHead align="right">Profit</ColHead>
+                  <ColHead align="center">Trades</ColHead>
+                  <ColHead align="center">Win Rate</ColHead>
+                </div>
 
-            {rest.map((entry) => (
-              <LeaderRow key={entry.userId} entry={entry} sortBy={sortBy} />
-            ))}
+                {rest.map((entry) => (
+                  <LeaderRow key={entry.userId} entry={entry} sortBy={sortBy} />
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
         {/* ── Footer ─────────────────────────────────────────────────── */}
         {!isLoading && leaderboard.length > 0 && (
-          <div className="shrink-0 text-center pb-6">
-            <span className="text-[11px] font-mono text-[var(--text-dim)]">
+          <div className="text-center pb-6">
+            <span className="text-xs tabular-nums text-muted">
               Showing all {leaderboard.length} of {totalTraders} traders
             </span>
           </div>
@@ -271,12 +259,10 @@ function ScopeButton({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-        active
-          ? "bg-[var(--accent-primary)] text-white shadow-sm shadow-[var(--accent-primary)]/30"
-          : "text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
-      }`}
+      aria-pressed={active}
+      className={`seg-item ${active ? "is-active" : ""}`}
     >
       {icon}
       {children}
@@ -292,42 +278,44 @@ function ColHead({
 }) {
   const alignCls = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : '';
   return (
-    <span className={`text-[10px] font-semibold tracking-[1px] text-[var(--text-dim)] uppercase ${alignCls}`}>
+    <span className={`text-xs font-medium text-muted ${alignCls}`}>
       {children}
     </span>
   );
 }
 
 function StatTile({
-  label, value, sub, color, accent,
+  label, value, sub, tone,
 }: {
   label: string;
   value: string;
   sub?: string;
-  color?: string;
-  accent?: boolean;
+  tone?: 'up' | 'down';
 }) {
   return (
-    <div className="p-3 rounded-xl bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-      <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-        {label}
-      </div>
-      <div
-        className={`font-mono text-xl font-bold ${accent ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}`}
-        style={color ? { color } : undefined}
-      >
+    <div className="stat px-4">
+      <span className="label">{label}</span>
+      <span className={`text-xl font-semibold tabular-nums ${tone ?? 'text-ink'}`}>
         {value}
-      </div>
+      </span>
       {sub && (
-        <div className="text-[10px] font-medium mt-0.5" style={color ? { color } : undefined}>
+        <span className="text-xs text-muted">
           {sub}
-        </div>
+        </span>
       )}
     </div>
   );
 }
 
 /* ── Podium card ──────────────────────────────────────────────────── */
+
+// Column order on desktop (#2, #1, #3); on a phone #1 leads and the rest follow in rank order.
+const PODIUM_ORDER: Record<1 | 2 | 3, string> = {
+  1: 'md:order-1',
+  2: 'order-first md:order-2',
+  3: 'md:order-3',
+};
+const PLACEHOLDER_ORDER = ['md:order-1', 'md:order-2', 'md:order-3'];
 
 function PodiumCard({
   entry, sortBy, elevated, positionOrder,
@@ -338,13 +326,6 @@ function PodiumCard({
   positionOrder: 1 | 2 | 3;
 }) {
   const rank = entry.position;
-  const badge =
-    rank === 1 ? <Crown size={16} className="text-yellow-400" fill="currentColor" /> :
-    rank === 2 ? <Medal size={14} className="text-gray-300" fill="currentColor" /> :
-                 <Medal size={14} className="text-amber-600" fill="currentColor" />;
-
-  const ringColor =
-    rank === 1 ? '#FFD700' : rank === 2 ? '#C0C0C0' : '#CD7F32';
 
   const metricValue =
     sortBy === 'portfolio_return' ? `${entry.portfolioReturn >= 0 ? '+' : ''}${entry.portfolioReturn}%` :
@@ -353,37 +334,24 @@ function PodiumCard({
     sortBy === 'win_rate' ? `${entry.winRate}% wins` :
     `${entry.xp.toLocaleString()} XP`;
 
+  // Signed figures carry up/down; counts and rates stay ink.
+  const metricTone =
+    sortBy === 'portfolio_return' ? (entry.portfolioReturn >= 0 ? 'up' : 'down') :
+    sortBy === 'realized_profit' ? (entry.realizedProfit >= 0 ? 'up' : 'down') :
+    'text-ink';
+
   return (
     <Link
       href={`/trader/${entry.username}`}
-      className={`relative block rounded-2xl border overflow-hidden transition-all hover:-translate-y-0.5 ${
-        elevated
-          ? "border-[var(--accent-primary)]/40 bg-[var(--bg-card)] shadow-lg shadow-[var(--accent-primary)]/10 md:mt-0"
-          : "border-[var(--border-primary)] bg-[var(--bg-card)] md:mt-4"
-      } ${entry.isCurrentUser ? 'ring-2 ring-[var(--accent-primary)]/40' : ''}`}
-      style={{ order: positionOrder }}
+      className={`panel block p-5 transition-colors hover:bg-paper-3 hover:border-rule-2 ${
+        elevated ? '' : 'md:mt-4'
+      } ${PODIUM_ORDER[positionOrder]}`}
     >
-      {/* subtle glow */}
-      {elevated && (
-        <div
-          className="absolute -top-16 left-1/2 -translate-x-1/2 w-40 h-40 rounded-full opacity-30 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle, ${ringColor} 0%, transparent 70%)`,
-          }}
-        />
-      )}
-
-      <div className="relative p-5 flex items-start gap-4">
-        {/* Position + badge */}
-        <div className="flex flex-col items-center gap-1 shrink-0">
-          <div
-            className="w-10 h-10 rounded-xl border flex items-center justify-center font-serif text-xl font-bold"
-            style={{ borderColor: ringColor, color: ringColor, background: `${ringColor}10` }}
-          >
-            {rank}
-          </div>
-          <div className="mt-1">{badge}</div>
-        </div>
+      <div className="flex items-start gap-4">
+        {/* Position */}
+        <span className="h-10 min-w-6 flex items-center text-2xl font-semibold tabular-nums leading-none text-ink">
+          {rank}
+        </span>
 
         {/* Avatar + name */}
         <div className="flex-1 min-w-0">
@@ -392,84 +360,60 @@ function PodiumCard({
               <img
                 src={entry.avatarUrl.startsWith('http') ? entry.avatarUrl : `${API_HOST}${entry.avatarUrl}`}
                 alt={entry.name}
-                className="w-10 h-10 rounded-full object-cover ring-2"
-                style={{ boxShadow: `0 0 0 2px ${ringColor}30` }}
+                className="w-10 h-10 rounded-full object-cover shrink-0"
               />
             ) : (
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center ring-2"
-                style={{
-                  background: `linear-gradient(135deg, ${ringColor}80, ${ringColor})`,
-                  boxShadow: `0 0 0 2px ${ringColor}30`,
-                }}
-              >
-                <span className="text-xs font-bold text-white">{entry.initials}</span>
-              </div>
+              <span className="avatar w-10 h-10" aria-hidden="true">{entry.initials}</span>
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                <span className="text-sm font-semibold text-ink truncate">
                   {entry.name}
                 </span>
                 {entry.isCurrentUser && (
-                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
+                  <span className="tag tag-accent shrink-0">
                     You
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)] truncate">@{entry.username}</div>
+              <div className="text-xs text-muted truncate">@{entry.username}</div>
             </div>
           </div>
 
-          {/* Level pill */}
-          <div
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold mb-3"
-            style={{ color: rankColor(entry.rank), backgroundColor: `${rankColor(entry.rank)}15` }}
-          >
-            <Sparkles size={9} />
+          {/* Level */}
+          <div className="tag tabular-nums mb-3">
             Lv.{entry.level} {entry.rank}
           </div>
 
           {/* Primary metric */}
           <div className="mt-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] mb-1">
+            <div className="label mb-1">
               {SORT_OPTIONS.find(o => o.value === sortBy)?.label}
             </div>
-            <div
-              className={`font-mono text-2xl font-bold ${
-                sortBy === 'portfolio_return'
-                  ? (entry.portfolioReturn >= 0 ? 'text-[var(--accent-green)]' : 'text-[var(--accent-red)]')
-                  : sortBy === 'realized_profit'
-                  ? (entry.realizedProfit >= 0 ? 'text-[var(--accent-green)]' : 'text-[var(--accent-red)]')
-                  : 'text-[var(--text-primary)]'
-              }`}
-            >
+            <div className={`text-2xl font-semibold tabular-nums ${metricTone}`}>
               {metricValue}
             </div>
           </div>
 
           {/* Secondary metrics row */}
-          <div className="mt-3 pt-3 border-t border-[var(--border-primary)] grid grid-cols-3 gap-1 text-[11px]">
+          <div className="mt-3 pt-3 border-t border-rule grid grid-cols-3 gap-1">
             <MiniMetric label="Trades" value={String(entry.totalTrades)} />
-            <MiniMetric label="Win" value={`${entry.winRate}%`} color="var(--accent-green)" />
+            <MiniMetric label="Win" value={`${entry.winRate}%`} />
             <MiniMetric label="XP" value={entry.xp.toLocaleString()} />
           </div>
         </div>
 
-        <ArrowUpRight size={14} className="text-[var(--text-dim)] shrink-0" />
+        <ArrowUpRight size={14} aria-hidden="true" className="text-muted shrink-0" />
       </div>
     </Link>
   );
 }
 
-function MiniMetric({ label, value, color }: { label: string; value: string; color?: string }) {
+function MiniMetric({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[9px] uppercase tracking-wider text-[var(--text-dim)]">{label}</div>
-      <div
-        className="font-mono font-semibold text-[var(--text-primary)]"
-        style={color ? { color } : undefined}
-      >
+      <div className="label">{label}</div>
+      <div className="text-sm font-semibold tabular-nums text-ink">
         {value}
       </div>
     </div>
@@ -485,20 +429,14 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
   return (
     <Link
       href={`/trader/${entry.username}`}
-      className={`grid grid-cols-1 md:grid-cols-[64px_minmax(220px,1fr)_180px_120px_130px_100px_100px] gap-4 px-6 py-4 border-b border-[var(--border-primary)] last:border-b-0 items-center transition-colors ${
-        entry.isCurrentUser
-          ? "bg-[var(--accent-primary)]/[.06] border-l-2 border-l-[var(--accent-primary)]"
-          : "hover:bg-[var(--bg-muted)]"
+      className={`${TABLE_COLS} py-3.5 items-center border-b border-rule last:border-b-0 transition-colors focus-visible:-outline-offset-2 ${
+        entry.isCurrentUser ? 'bg-accent/10' : 'hover:bg-paper-3'
       }`}
     >
       {/* Rank */}
-      <div className="flex items-center">
-        <div className="w-8 h-8 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)] flex items-center justify-center">
-          <span className="font-mono text-xs font-semibold text-[var(--text-muted)]">
-            {entry.position}
-          </span>
-        </div>
-      </div>
+      <span className="text-sm font-semibold tabular-nums text-ink-2">
+        {entry.position}
+      </span>
 
       {/* Trader */}
       <div className="flex items-center gap-3 min-w-0">
@@ -509,50 +447,42 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
             className="w-8 h-8 rounded-full object-cover shrink-0"
           />
         ) : (
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] flex items-center justify-center shrink-0">
-            <span className="text-[10px] font-semibold text-white">{entry.initials}</span>
-          </div>
+          <span className="avatar w-8 h-8" aria-hidden="true">{entry.initials}</span>
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+            <span className="text-sm font-medium text-ink truncate">
               {entry.name}
             </span>
             {entry.isCurrentUser && (
-              <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] shrink-0">
+              <span className="tag tag-accent shrink-0">
                 You
               </span>
             )}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] truncate">@{entry.username}</div>
+          <div className="text-xs text-muted truncate">@{entry.username}</div>
         </div>
       </div>
 
       {/* Level */}
-      <div className="flex items-center">
-        <span
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold"
-          style={{
-            color: rankColor(entry.rank),
-            backgroundColor: `${rankColor(entry.rank)}15`,
-          }}
-        >
+      <div className="flex items-center min-w-0">
+        <span className="tag tabular-nums">
           Lv.{entry.level} {entry.rank}
         </span>
       </div>
 
       {/* Return % */}
-      <div className="text-right flex items-center justify-end gap-1">
-        {returnPositive ? (
-          <TrendingUp size={12} className="text-[var(--accent-green)]" />
-        ) : (
-          <TrendingDown size={12} className="text-[var(--accent-red)]" />
-        )}
+      <div className="text-right">
         <span
-          className={`font-mono text-sm font-semibold ${
-            returnPositive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
+          className={`inline-flex items-center justify-end gap-1 text-sm font-semibold tabular-nums ${
+            returnPositive ? 'up' : 'down'
           }`}
         >
+          {returnPositive ? (
+            <TrendingUp size={12} aria-hidden="true" />
+          ) : (
+            <TrendingDown size={12} aria-hidden="true" />
+          )}
           {returnPositive ? '+' : ''}
           {entry.portfolioReturn}%
         </span>
@@ -560,11 +490,7 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
 
       {/* Profit */}
       <div className="text-right">
-        <span
-          className={`font-mono text-sm ${
-            profitPositive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
-          }`}
-        >
+        <span className={`text-sm tabular-nums ${profitPositive ? 'up' : 'down'}`}>
           {profitPositive ? '+' : ''}
           {formatCurrency(entry.realizedProfit)}
         </span>
@@ -572,12 +498,12 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
 
       {/* Trades */}
       <div className="text-center">
-        <span className="font-mono text-sm text-[var(--text-primary)]">{entry.totalTrades}</span>
+        <span className="text-sm tabular-nums text-ink">{entry.totalTrades}</span>
       </div>
 
       {/* Win Rate */}
       <div className="text-center">
-        <span className="font-mono text-sm text-[var(--text-primary)]">{entry.winRate}%</span>
+        <span className="text-sm tabular-nums text-ink">{entry.winRate}%</span>
       </div>
     </Link>
   );
