@@ -1,8 +1,10 @@
 /**
  * Monthly Report - Shareable card.
- * Two-panel layout (orange left + dark right), 1080x1080.
- * Pure inline styles + explicit lineHeight on all text for html2canvas.
+ * Two-panel layout (accent left + paper right), 1080x1080.
+ * Pure inline styles + explicit lineHeight on all text. Colours and faces are the app's tokens
+ * (var(--color-*), var(--font-*)); modern-screenshot inlines computed styles, so they resolve in the export.
  */
+import type { CSSProperties } from "react";
 
 export interface WeekBar {
   label: string;
@@ -36,20 +38,27 @@ export interface MonthlyReportProps {
 }
 
 const S = {
-  inter: "Inter, sans-serif",
-  mono: "'DM Mono', monospace",
-  dark: "#0A0A0B",
-  card: "#111113",
-  cardBorder: "1px solid #1F1F23",
-  muted: "#6B6B70",
-  dimmed: "#4A4A50",
-  accent: "#FF5C00",
-  green: "#22C55E",
-  red: "#EF4444",
-  cardBg: "#1A1A1D",
-  hoverBg: "#252528",
-  borderCard: "#2A2A2E",
+  body: "var(--font-body)",
+  wordmark: "var(--font-outlier)",
+  paper: "var(--color-paper)",
+  card: "var(--color-paper-2)",
+  cardRaised: "var(--color-paper-3)",
+  cardBorder: "1px solid var(--color-rule)",
+  radius: "var(--radius-card)",
+  ink: "var(--color-ink)",
+  muted: "var(--color-muted)",
+  bar: "var(--color-rule-2)",
+  accent: "var(--color-accent)",
+  onAccent: "var(--color-accent-ink)",
+  up: "var(--color-up)",
+  down: "var(--color-down)",
 } as const;
+
+/** The accent panel's ink at a given strength, for quiet text and fills on the accent. */
+const onAccentTint = (pct: number) => `color-mix(in oklab, var(--color-accent-ink) ${pct}%, transparent)`;
+
+const labelStyle: CSSProperties = { fontSize: 12, fontWeight: 500, color: S.muted, lineHeight: "16px" };
+const cardStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 12, flex: 1, borderRadius: S.radius, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" };
 
 export default function MonthlyReport({
   month, username, initials, avatarUrl, memberSince, totalTrades, uniqueStocks,
@@ -60,27 +69,27 @@ export default function MonthlyReport({
   const maxBar = Math.max(...weekBars.map((b) => Math.abs(b.value)), 1);
 
   return (
-    <div style={{ display: "flex", width: 1080, height: 1080, fontFamily: S.mono }}>
+    <div style={{ display: "flex", width: 1080, height: 1080, background: S.paper, fontFamily: S.body, fontVariantNumeric: "tabular-nums" }}>
       {/* Left panel */}
-      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexShrink: 0, width: 480, height: "100%", background: "linear-gradient(160deg, #FF5C00 0%, #FF8A4C 50%, #FFB347 100%)", padding: 48, boxSizing: "border-box" }}>
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flexShrink: 0, width: 480, height: "100%", background: S.accent, padding: 48, boxSizing: "border-box" }}>
         {/* Header */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 20 }}>
             <img src="/logo.png" alt="" width={20} height={20} style={{ display: "block" }} />
-            <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: 3, color: S.dark, lineHeight: "20px" }}>OPEN</span>
-            <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: S.dark, lineHeight: "20px" }}>PAPERTRADE</span>
+            <span style={{ fontFamily: S.wordmark, fontSize: 14, fontWeight: 500, letterSpacing: "0.07em", color: S.onAccent, lineHeight: "20px" }}>OPEN</span>
+            <span style={{ fontFamily: S.wordmark, fontSize: 14, fontWeight: 500, letterSpacing: "0.07em", color: S.onAccent, lineHeight: "20px" }}>PAPERTRADE</span>
           </div>
-          <div style={{ display: "inline-block", alignSelf: "flex-start", borderRadius: 20, padding: "8px 16px", background: "#0A0A0B20" }}>
-            <span style={{ fontSize: 11, letterSpacing: 3, color: S.dark, lineHeight: "14px" }}>{month.toUpperCase()}</span>
+          <div style={{ display: "inline-block", alignSelf: "flex-start", borderRadius: 20, padding: "8px 16px", background: onAccentTint(12) }}>
+            <span style={{ fontSize: 12, fontWeight: 500, color: S.onAccent, lineHeight: "14px" }}>{month}</span>
           </div>
         </div>
 
         {/* Hero */}
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <div style={{ fontSize: 72, fontWeight: 700, color: S.dark, lineHeight: "68px", letterSpacing: -2 }}>
+          <div style={{ fontSize: 72, fontWeight: 600, fontStretch: "112.5%", color: S.onAccent, lineHeight: "68px", letterSpacing: -2 }}>
             Month<br />In<br />Review
           </div>
-          <p style={{ fontSize: 14, color: "#0A0A0BAA", lineHeight: "22px", maxWidth: 320, margin: 0 }}>
+          <p style={{ fontSize: 14, color: onAccentTint(80), lineHeight: "22px", maxWidth: 320, margin: 0 }}>
             You crushed it this month with {totalTrades} trades across {uniqueStocks} different stocks.
           </p>
         </div>
@@ -88,101 +97,105 @@ export default function MonthlyReport({
         {/* Footer */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {avatarUrl ? (
-            <div style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", flexShrink: 0, border: "2px solid #0A0A0B20", boxSizing: "border-box" }}>
+            <div style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", flexShrink: 0, border: `2px solid ${onAccentTint(12)}`, boxSizing: "border-box" }}>
               <img src={avatarUrl} alt="" width={40} height={40} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
             </div>
           ) : initials ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 20, background: S.dark, flexShrink: 0, border: "2px solid #0A0A0B20", boxSizing: "border-box" }}>
-              <span style={{ fontSize: 14, fontWeight: 700, color: S.accent }}>{initials}</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 20, background: S.onAccent, flexShrink: 0, border: `2px solid ${onAccentTint(12)}`, boxSizing: "border-box" }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: S.accent }}>{initials}</span>
             </div>
           ) : null}
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 18, fontWeight: 600, color: S.dark, lineHeight: "22px" }}>@{username}</span>
-            <span style={{ fontSize: 12, color: "#0A0A0B80", lineHeight: "16px" }}>Trading since {memberSince}</span>
+            <span style={{ fontSize: 18, fontWeight: 600, color: S.onAccent, lineHeight: "22px" }}>@{username}</span>
+            <span style={{ fontSize: 12, color: onAccentTint(75), lineHeight: "16px" }}>Trading since {memberSince}</span>
           </div>
         </div>
       </div>
 
       {/* Right panel */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 24, flex: 1, background: S.dark, padding: 48, boxSizing: "border-box" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 24, flex: 1, background: S.paper, padding: 48, boxSizing: "border-box" }}>
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", height: 40 }}>
-          <span style={{ fontSize: 11, letterSpacing: 3, color: S.muted, lineHeight: "40px" }}>YOUR NUMBERS</span>
-          <button onClick={onShare} style={{ display: "block", borderRadius: 6, background: S.cardBg, padding: "10px 16px", border: "none", cursor: "pointer" }}>
-            <span style={{ fontSize: 12, color: "white", fontWeight: 500, fontFamily: S.inter, lineHeight: "16px" }}>Share</span>
+          <span style={{ fontSize: 16, fontWeight: 600, color: S.ink, lineHeight: "40px" }}>Your numbers</span>
+          <button type="button" onClick={onShare} style={{ display: "block", minHeight: 32, borderRadius: "var(--radius-control)", background: "transparent", padding: "0 14px", border: "1px solid var(--color-rule-2)", cursor: "pointer" }}>
+            <span style={{ fontSize: 12, color: S.ink, fontWeight: 600, lineHeight: "16px" }}>Share</span>
           </button>
         </div>
 
         {/* Stats row 1 */}
         <div style={{ display: "flex", gap: 16, width: "100%" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, borderRadius: 12, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" }}>
-            <span style={{ fontSize: 10, letterSpacing: 2, color: S.muted, lineHeight: "12px" }}>TOTAL P&amp;L</span>
-            <span style={{ fontSize: 32, fontWeight: 700, color: totalPLPositive ? S.green : S.red, lineHeight: "36px" }}>{totalPL}</span>
+          <div style={cardStyle}>
+            <span style={labelStyle}>Total P&amp;L</span>
+            <span style={{ fontSize: 32, fontWeight: 600, fontStretch: "112.5%", color: totalPLPositive ? S.up : S.down, lineHeight: "36px" }}>{totalPL}</span>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, borderRadius: 12, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" }}>
-            <span style={{ fontSize: 10, letterSpacing: 2, color: S.muted, lineHeight: "12px" }}>VOLUME</span>
-            <span style={{ fontSize: 32, fontWeight: 700, color: "white", lineHeight: "36px" }}>{volume}</span>
+          <div style={cardStyle}>
+            <span style={labelStyle}>Volume</span>
+            <span style={{ fontSize: 32, fontWeight: 600, fontStretch: "112.5%", color: S.ink, lineHeight: "36px" }}>{volume}</span>
           </div>
         </div>
 
         {/* Best performer */}
-        <div style={{ display: "flex", alignItems: "center", gap: 24, width: "100%", borderRadius: 12, padding: 24, background: `linear-gradient(135deg, ${S.cardBg} 0%, ${S.hoverBg} 100%)`, border: `1px solid ${S.borderCard}`, boxSizing: "border-box" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 24, width: "100%", borderRadius: S.radius, padding: 24, background: S.cardRaised, border: S.cardBorder, boxSizing: "border-box" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
-            <span style={{ fontSize: 10, letterSpacing: 2, color: S.muted, lineHeight: "12px" }}>BEST PERFORMER</span>
-            <span style={{ fontSize: 40, fontWeight: 700, color: "white", lineHeight: "44px" }}>{bestTicker}</span>
-            <span style={{ fontSize: 13, color: S.muted, fontFamily: S.inter, lineHeight: "16px" }}>{bestName}</span>
+            <span style={labelStyle}>Best performer</span>
+            <span style={{ fontSize: 40, fontWeight: 600, fontStretch: "112.5%", color: S.ink, lineHeight: "44px" }}>{bestTicker}</span>
+            <span style={{ fontSize: 13, color: S.muted, lineHeight: "16px" }}>{bestName}</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-            <span style={{ fontSize: 24, fontWeight: 700, color: S.green, lineHeight: "28px" }}>{bestProfit}</span>
-            <span style={{ fontSize: 14, color: S.green, fontFamily: S.inter, lineHeight: "18px" }}>{bestPercent}</span>
+            <span style={{ fontSize: 24, fontWeight: 600, color: S.up, lineHeight: "28px" }}>{bestProfit}</span>
+            <span style={{ fontSize: 14, color: S.up, lineHeight: "18px" }}>{bestPercent}</span>
           </div>
         </div>
 
         {/* Stats row 2 */}
         <div style={{ display: "flex", gap: 16, width: "100%" }}>
-          <MiniCard label="WIN RATE" value={`${winRate}%`} />
-          <MiniCard label="STREAK" value={streak} valueColor={streakPositive ? S.accent : "white"} />
-          <MiniCard label="STOCKS" value={String(stocks)} />
+          <MiniCard label="Win rate" value={`${winRate}%`} />
+          <MiniCard label="Streak" value={streak} valueColor={streakPositive ? S.up : S.ink} />
+          <MiniCard label="Stocks" value={String(stocks)} />
         </div>
 
         {/* Growth chart */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20, flex: 1, width: "100%", borderRadius: 12, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20, flex: 1, width: "100%", borderRadius: S.radius, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", height: 16 }}>
-            <span style={{ fontSize: 10, letterSpacing: 2, color: S.muted, lineHeight: "16px" }}>MONTHLY GROWTH</span>
-            <span style={{ fontSize: 14, fontWeight: 600, color: growthPositive ? S.green : S.red, lineHeight: "16px" }}>{growthPercent}</span>
+            <span style={labelStyle}>Monthly growth</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: growthPositive ? S.up : S.down, lineHeight: "16px" }}>{growthPercent}</span>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, flex: 1, width: "100%" }}>
+          <div
+            role="img"
+            aria-label={`Weekly profit and loss: ${weekBars.map((b) => `${b.label} ${b.value}`).join(", ")}`}
+            style={{ display: "flex", alignItems: "flex-end", gap: 6, flex: 1, width: "100%" }}
+          >
             {weekBars.map((bar, i) => {
               const pct = (Math.abs(bar.value) / maxBar) * 100;
-              const bg = bar.value < 0 ? S.red : bar.highlight ? S.accent : "#2A2A2E";
+              const bg = bar.value < 0 ? S.down : bar.highlight ? S.accent : S.bar;
               return <div key={i} style={{ flex: 1, height: `${Math.max(pct, 5)}%`, background: bg, borderRadius: "4px 4px 0 0" }} />;
             })}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
             {weekBars.map((bar, i) => (
-              <span key={i} style={{ fontSize: 10, color: S.dimmed, lineHeight: "12px" }}>{bar.label}</span>
+              <span key={i} style={{ fontSize: 12, color: S.muted, lineHeight: "16px" }}>{bar.label}</span>
             ))}
           </div>
         </div>
 
         {/* Footer */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", height: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, height: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", height: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, height: 16 }}>
             <img src="/logo.png" alt="" width={14} height={14} style={{ display: "block" }} />
-            <span style={{ fontSize: 12, color: S.muted, fontFamily: S.inter, lineHeight: "14px" }}>Open Papertrade</span>
+            <span style={{ fontSize: 12, color: S.muted, lineHeight: "16px" }}>Open Papertrade</span>
           </div>
-          <span style={{ fontSize: 11, color: S.accent, lineHeight: "14px" }}>#OpenPaperTrade</span>
+          <span style={{ fontSize: 12, color: S.muted, lineHeight: "16px" }}>#OpenPaperTrade</span>
         </div>
       </div>
     </div>
   );
 }
 
-function MiniCard({ label, value, valueColor = "white" }: { label: string; value: string; valueColor?: string }) {
+function MiniCard({ label, value, valueColor = S.ink }: { label: string; value: string; valueColor?: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1, borderRadius: 12, background: S.card, padding: 24, border: S.cardBorder, boxSizing: "border-box" }}>
-      <span style={{ fontSize: 10, letterSpacing: 2, color: S.muted, lineHeight: "12px" }}>{label}</span>
-      <span style={{ fontSize: 28, fontWeight: 700, color: valueColor, lineHeight: "32px" }}>{value}</span>
+    <div style={{ ...cardStyle, gap: 8 }}>
+      <span style={labelStyle}>{label}</span>
+      <span style={{ fontSize: 28, fontWeight: 600, fontStretch: "112.5%", color: valueColor, lineHeight: "32px" }}>{value}</span>
     </div>
   );
 }
