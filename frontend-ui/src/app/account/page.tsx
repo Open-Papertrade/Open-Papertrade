@@ -5,7 +5,6 @@ import {
   User,
   Mail,
   Shield,
-  Bell,
   Palette,
   TrendingUp,
   LogOut,
@@ -13,9 +12,6 @@ import {
   Check,
   Camera,
   Edit2,
-  DollarSign,
-  PieChart,
-  History,
   Award,
   RotateCcw,
   AlertTriangle,
@@ -27,8 +23,6 @@ import {
   Lock,
   Smartphone,
   Key,
-  Coins,
-  Globe,
   Copy,
   Plus,
   Trash2,
@@ -40,7 +34,6 @@ import {
   Layers,
   Activity,
   Crown,
-  Trophy,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
@@ -70,16 +63,23 @@ function Modal({ isOpen, onClose, title, children }: {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] w-full max-w-md mx-4 shadow-2xl">
-        <div className="flex items-center justify-between p-5 border-b border-[var(--border-primary)]">
-          <h3 className="text-lg font-semibold text-[var(--text-primary)]">{title}</h3>
+    <div className="fixed inset-0 z-(--z-modal) flex items-center justify-center">
+      <div className="absolute inset-0 scrim" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="dialog shadow-none relative w-full max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-rule">
+          <h3 className="text-base font-semibold text-ink">{title}</h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-[var(--bg-muted)] transition-colors"
+            aria-label="Close"
+            className="btn btn-ghost btn-icon"
           >
-            <X size={20} className="text-[var(--text-muted)]" />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="p-5">{children}</div>
@@ -104,9 +104,23 @@ const AVAILABLE_CURRENCIES = [
 
 // Available markets for selection
 const AVAILABLE_MARKETS = [
-  { code: 'US', name: 'United States', flag: '🇺🇸', exchanges: ['NASDAQ', 'NYSE'], description: 'US stocks (AAPL, GOOGL, MSFT...)' },
-  { code: 'IN', name: 'India', flag: '🇮🇳', exchanges: ['NSE', 'BSE'], description: 'Indian stocks (RELIANCE, TCS, INFY...)' },
+  { code: 'US', name: 'United States', exchanges: ['NASDAQ', 'NYSE'], description: 'US stocks (AAPL, GOOGL, MSFT...)' },
+  { code: 'IN', name: 'India', exchanges: ['NSE', 'BSE'], description: 'Indian stocks (RELIANCE, TCS, INFY...)' },
 ];
+
+// One neutral icon per achievement; anything not listed falls back to the award icon.
+const BADGE_ICONS: Record<string, React.ReactNode> = {
+  first_trade: <Rocket size={18} />,
+  trader_10: <Flame size={18} />,
+  trader_50: <Briefcase size={18} />,
+  trader_100: <Shield size={18} />,
+  profit_1000: <Gem size={18} />,
+  profit_10000: <Sunrise size={18} />,
+  diversified_5: <Layers size={18} />,
+  diversified_10: <TrendingUp size={18} />,
+  watchlist_10: <Activity size={18} />,
+  early_adopter: <Crown size={18} />,
+};
 
 export default function AccountPage() {
   const { refreshPrices, refreshUserData: refreshPortfolio, currency, currencySymbol, setCurrency, market, setMarket, totalPortfolioValue, totalReturns, returnsPercent, buyingPower, applyTheme, updateTradingSettings, updateNotificationSettings } = usePortfolio();
@@ -604,10 +618,12 @@ export default function AccountPage() {
 
   if (isLoading) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-primary)]" />
+        <main className="app-main items-center justify-center">
+          <span role="status" aria-label="Loading account">
+            <Loader2 aria-hidden="true" className="w-8 h-8 animate-spin text-accent" />
+          </span>
         </main>
       </div>
     );
@@ -615,14 +631,16 @@ export default function AccountPage() {
 
   if (!profile || !settings || !stats) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <p className="text-[var(--text-muted)] mb-4">{error || "Failed to load account data"}</p>
+        <main className="app-main items-center justify-center">
+          <div className="empty" role="alert">
+            <AlertTriangle size={28} aria-hidden="true" className="text-muted mb-1" />
+            <p className="empty-title">{error || "Failed to load account data"}</p>
             <button
+              type="button"
               onClick={fetchUserData}
-              className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-sm font-medium"
+              className="btn btn-primary mt-3"
             >
               Retry
             </button>
@@ -632,10 +650,15 @@ export default function AccountPage() {
     );
   }
 
+  // Share of the way to the next rank, for the progress bar.
+  const rankPercent = stats.rank?.nextRank
+    ? Math.min(100, (stats.rank.xp / stats.rank.nextRank.xpRequired) * 100)
+    : 100;
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Account"
           subtitle="Manage your profile and preferences"
@@ -643,30 +666,31 @@ export default function AccountPage() {
 
         {/* Success Message */}
         {successMessage && (
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[#22C55E20] text-[var(--accent-green)]">
-            <Check size={18} />
+          <div className="notice notice-success items-center" role="status">
+            <Check size={16} aria-hidden="true" className="text-success shrink-0" />
             <span className="font-medium">{successMessage}</span>
           </div>
         )}
 
         {/* Error Message */}
         {error && (
-          <div className="px-4 py-3 rounded-lg bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/30 text-sm text-[var(--accent-red)]">
-            {error}
-            <button onClick={() => setError(null)} className="ml-2 underline">Dismiss</button>
+          <div className="notice notice-error items-center" role="alert">
+            <span className="flex-1 min-w-0">{error}</span>
+            <button type="button" onClick={() => setError(null)} className="btn btn-ghost btn-sm shrink-0">Dismiss</button>
           </div>
         )}
 
-        <div className="flex gap-6">
+        <div className="flex flex-col xl:flex-row gap-6">
           {/* Left Column - Profile & Stats */}
-          <div className="flex-1 flex flex-col gap-5">
+          <div className="flex-1 min-w-0 flex flex-col gap-5">
             {/* Profile Card */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
-              <div className="flex items-start justify-between mb-6">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <section className="panel" aria-labelledby="acct-profile">
+              <div className="panel-head px-5">
+                <h2 id="acct-profile" className="panel-title">
                   Profile
                 </h2>
                 <button
+                  type="button"
                   onClick={() => {
                     setIsEditing(!isEditing);
                     if (!isEditing) {
@@ -676,16 +700,16 @@ export default function AccountPage() {
                       setUsernameError("");
                     }
                   }}
-                  className="flex items-center gap-2 text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+                  className="btn btn-secondary btn-sm"
                 >
-                  <Edit2 size={12} />
+                  <Edit2 size={13} aria-hidden="true" />
                   {isEditing ? "Cancel" : "Edit"}
                 </button>
               </div>
 
-              <div className="flex items-start gap-6">
+              <div className="p-5 flex flex-col sm:flex-row items-start gap-6">
                 {/* Avatar */}
-                <div className="relative group/avatar">
+                <div className="relative group/avatar shrink-0">
                   {profile.avatarUrl ? (
                     <img
                       src={profile.avatarUrl.startsWith('http') ? profile.avatarUrl : `${API_HOST}${profile.avatarUrl}`}
@@ -693,10 +717,8 @@ export default function AccountPage() {
                       className="w-24 h-24 rounded-full object-cover"
                     />
                   ) : (
-                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] flex items-center justify-center">
-                      <span className="text-2xl font-bold text-white">
-                        {profile.initials}
-                      </span>
+                    <div className="avatar w-24 h-24 text-2xl">
+                      {profile.initials}
                     </div>
                   )}
                   <input
@@ -707,46 +729,52 @@ export default function AccountPage() {
                     onChange={handleAvatarUpload}
                   />
                   <button
+                    type="button"
                     onClick={() => avatarInputRef.current?.click()}
                     disabled={isSaving}
-                    className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[var(--bg-card)] border border-[var(--border-primary)] flex items-center justify-center hover:bg-[var(--bg-muted)] transition-colors disabled:opacity-50"
+                    aria-label="Change profile picture"
+                    className="btn btn-secondary btn-icon absolute bottom-0 right-0 rounded-full bg-paper-2 hover:bg-paper-3"
                   >
-                    <Camera size={14} className="text-[var(--text-muted)]" />
+                    <Camera size={14} aria-hidden="true" />
                   </button>
                   {profile.avatarUrl && (
                     <button
+                      type="button"
                       onClick={handleAvatarRemove}
                       disabled={isSaving}
-                      className="absolute top-0 right-0 w-6 h-6 rounded-full bg-[var(--bg-card)] border border-[var(--border-primary)] flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 hover:bg-[var(--accent-red)]/10 hover:border-[var(--accent-red)]/50 transition-all disabled:opacity-50"
+                      className="btn btn-danger btn-icon absolute top-0 right-0 w-6 h-6 min-h-6 rounded-full bg-paper-2 opacity-0 group-hover/avatar:opacity-100 group-focus-within/avatar:opacity-100 transition-opacity disabled:opacity-50"
                       title="Remove profile picture"
+                      aria-label="Remove profile picture"
                     >
-                      <X size={12} className="text-[var(--accent-red)]" />
+                      <X size={12} aria-hidden="true" />
                     </button>
                   )}
                 </div>
 
                 {/* Profile Info */}
-                <div className="flex-1">
+                <div className="flex-1 min-w-0 w-full">
                   {isEditing ? (
                     <div className="flex flex-col gap-4">
                       <div>
-                        <label className="text-[11px] font-medium text-[var(--text-muted)] mb-1 block">
+                        <label htmlFor="acct-name" className="field-label">
                           Full Name
                         </label>
                         <input
+                          id="acct-name"
                           type="text"
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                          className="field"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-medium text-[var(--text-muted)] mb-1 block">
+                        <label htmlFor="acct-username" className="field-label">
                           Username
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[var(--text-dim)]">@</span>
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted" aria-hidden="true">@</span>
                           <input
+                            id="acct-username"
                             type="text"
                             value={editUsername}
                             onChange={(e) => {
@@ -754,50 +782,54 @@ export default function AccountPage() {
                               setUsernameError("");
                             }}
                             maxLength={30}
-                            className="w-full pl-7 pr-3 py-2 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                            aria-invalid={usernameError ? true : undefined}
+                            aria-describedby={usernameError ? "acct-username-error" : undefined}
+                            className="field pl-7"
                           />
                         </div>
                         {usernameError && (
-                          <span className="text-[10px] text-[var(--accent-red)] mt-1 block">{usernameError}</span>
+                          <p id="acct-username-error" className="field-error">{usernameError}</p>
                         )}
                       </div>
                       <div>
-                        <label className="text-[11px] font-medium text-[var(--text-muted)] mb-1 block">
+                        <label htmlFor="acct-email" className="field-label">
                           Email
                         </label>
                         <input
+                          id="acct-email"
                           type="email"
                           value={editEmail}
                           onChange={(e) => setEditEmail(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                          className="field"
                         />
                       </div>
                       <button
+                        type="button"
                         onClick={handleSaveProfile}
                         disabled={isSaving}
-                        className="self-start px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                        className="btn btn-primary self-start"
                       >
                         {isSaving ? "Saving..." : "Save Changes"}
                       </button>
                     </div>
                   ) : (
                     <div>
-                      <h3 className="text-xl font-semibold text-[var(--text-primary)]">
+                      <h3 className="text-xl font-semibold text-ink">
                         {profile.name}
                       </h3>
                       {profile.username && (
-                        <p className="text-sm text-[var(--text-muted)] mt-0.5">
+                        <p className="text-sm text-muted mt-0.5">
                           @{profile.username}
                         </p>
                       )}
-                      <p className="text-sm text-[var(--text-muted)] mt-1">
+                      <p className="text-sm text-muted mt-1 break-words">
                         {profile.email}
                       </p>
-                      <div className="flex items-center gap-2 mt-3">
-                        <span className="px-2 py-1 rounded-md bg-purple-500/10 text-[10px] font-semibold text-purple-400">
+                      <div className="flex flex-wrap items-center gap-2 mt-3">
+                        <span className="tag tabular-nums">
                           Lv.{profile.level} {profile.rank}
                         </span>
-                        <span className="px-2 py-1 rounded-md bg-[var(--bg-muted)] text-[10px] font-medium text-[var(--text-muted)]">
+                        <span className="tag tabular-nums">
                           Member since {formatMemberSince(profile.createdAt)}
                         </span>
                       </div>
@@ -805,329 +837,270 @@ export default function AccountPage() {
                   )}
                 </div>
               </div>
-            </div>
+            </section>
 
             {/* Rank Progress */}
             {stats?.rank && (
-              <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
-                <div className="flex items-center gap-3 mb-5">
-                  <Trophy size={18} className="text-purple-400" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">Rank Progress</h2>
+              <section className="panel" aria-labelledby="acct-rank">
+                <div className="panel-head px-5">
+                  <h2 id="acct-rank" className="panel-title">Rank Progress</h2>
                 </div>
-                <div className="flex items-center gap-6">
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="font-mono text-3xl font-bold text-purple-400">
+                <div className="p-5 flex items-center gap-6">
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <span className="figure-lg">
                       {stats.rank.level}
                     </span>
-                    <span className="text-xs font-semibold text-purple-400">
+                    <span className="text-xs font-medium text-ink-2">
                       {stats.rank.rank}
                     </span>
                   </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs text-[var(--text-muted)]">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-2">
+                      <span className="text-xs text-muted tabular-nums">
                         {stats.rank.xp.toLocaleString()} XP
                       </span>
-                      <span className="text-xs text-[var(--text-muted)]">
+                      <span className="text-xs text-muted tabular-nums">
                         {stats.rank.nextRank
                           ? `${stats.rank.nextRank.xpRequired.toLocaleString()} XP for ${stats.rank.nextRank.rank}`
                           : 'Max Rank'}
                       </span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-[var(--bg-card-inner)] border border-[var(--border-primary)] overflow-hidden">
+                    <div
+                      className="w-full h-2 rounded-full bg-rule overflow-hidden"
+                      role="progressbar"
+                      aria-label="Rank progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(rankPercent)}
+                    >
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-purple-500 to-[var(--accent-primary)] transition-all duration-500"
-                        style={{
-                          width: stats.rank.nextRank
-                            ? `${Math.min(100, ((stats.rank.xp) / stats.rank.nextRank.xpRequired) * 100)}%`
-                            : '100%',
-                        }}
+                        className="h-full rounded-full bg-accent"
+                        style={{ width: `${rankPercent}%` }}
                       />
                     </div>
                     {stats.rank.nextRank && (
-                      <span className="text-[10px] text-[var(--text-dim)] mt-1 block">
+                      <span className="text-xs text-muted mt-1.5 block tabular-nums">
                         {stats.rank.nextRank.xpRemaining.toLocaleString()} XP to next rank
                       </span>
                     )}
                   </div>
                 </div>
-              </div>
+              </section>
             )}
 
             {/* Account Stats */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-5">
-                Account Overview
-              </h2>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-lg bg-[var(--accent-primary)]/10 flex items-center justify-center">
-                      <PieChart size={18} className="text-[var(--accent-primary)]" />
-                    </div>
-                    <span className="text-xs text-[var(--text-muted)]">Portfolio Value</span>
-                  </div>
-                  <span className="font-mono text-2xl font-bold text-[var(--text-primary)]">
-                    {formatCurrency(totalPortfolioValue)}
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-lg bg-[var(--accent-green)]/10 flex items-center justify-center">
-                      <TrendingUp size={18} className="text-[var(--accent-green)]" />
-                    </div>
-                    <span className="text-xs text-[var(--text-muted)]">Total Returns</span>
-                  </div>
-                  <span className={`font-mono text-2xl font-bold ${totalReturns >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
-                    {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns)}
-                  </span>
-                  <span className="text-xs text-[var(--text-muted)] ml-2">
-                    ({formatPercent(returnsPercent)})
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                      <DollarSign size={18} className="text-blue-500" />
-                    </div>
-                    <span className="text-xs text-[var(--text-muted)]">Buying Power</span>
-                  </div>
-                  <span className="font-mono text-2xl font-bold text-[var(--text-primary)]">
-                    {formatCurrency(buyingPower, false, { convertFromUSD: false })}
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                      <History size={18} className="text-purple-500" />
-                    </div>
-                    <span className="text-xs text-[var(--text-muted)]">Total Trades</span>
-                  </div>
-                  <span className="font-mono text-2xl font-bold text-[var(--text-primary)]">
-                    {stats.totalTrades}
-                  </span>
-                </div>
+            <section className="panel" aria-labelledby="acct-overview">
+              <div className="panel-head px-5">
+                <h2 id="acct-overview" className="panel-title">
+                  Account Overview
+                </h2>
               </div>
 
-              {/* Achievement Stats */}
-              <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-[var(--border-primary)]">
-                <div className="text-center">
-                  <span className="text-xs text-[var(--text-muted)]">Holdings</span>
-                  <div className="font-mono text-lg font-semibold text-[var(--text-primary)] mt-1">
-                    {stats.holdingsCount}
+              <div>
+                <div className="tile-grid grid-cols-1 sm:grid-cols-2">
+                  <div className="p-5 flex flex-col gap-2">
+                    <span className="label">Portfolio Value</span>
+                    <span className="figure-lg">
+                      {formatCurrency(totalPortfolioValue)}
+                    </span>
+                  </div>
+
+                  <div className="p-5 flex flex-col gap-2">
+                    <span className="label">Total Returns</span>
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className={`figure-lg ${totalReturns >= 0 ? "up" : "down"}`}>
+                        {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns)}
+                      </span>
+                      <span className="text-xs text-muted tabular-nums">
+                        ({formatPercent(returnsPercent)})
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="p-5 flex flex-col gap-2">
+                    <span className="label">Buying Power</span>
+                    <span className="figure-lg">
+                      {formatCurrency(buyingPower, false, { convertFromUSD: false })}
+                    </span>
+                  </div>
+
+                  <div className="p-5 flex flex-col gap-2">
+                    <span className="label">Total Trades</span>
+                    <span className="figure-lg">
+                      {stats.totalTrades}
+                    </span>
                   </div>
                 </div>
-                <div className="text-center">
-                  <span className="text-xs text-[var(--text-muted)]">Account Age</span>
-                  <div className="font-mono text-lg font-semibold text-[var(--text-primary)] mt-1">
-                    {formatAccountAge(stats.memberSince)}
+
+                {/* Achievement Stats */}
+                <div className="tile-grid grid-cols-2 sm:grid-cols-4 border-t border-rule">
+                  <div className="px-5 py-4 flex flex-col gap-1">
+                    <span className="label">Holdings</span>
+                    <span className="tabular-nums text-lg font-semibold text-ink">
+                      {stats.holdingsCount}
+                    </span>
                   </div>
-                </div>
-                <div className="text-center">
-                  <span className="text-xs text-[var(--text-muted)]">Win Rate</span>
-                  <div className="font-mono text-lg font-semibold text-[var(--accent-green)] mt-1">
-                    {stats.winRate}%
+                  <div className="px-5 py-4 flex flex-col gap-1">
+                    <span className="label">Account Age</span>
+                    <span className="tabular-nums text-lg font-semibold text-ink">
+                      {formatAccountAge(stats.memberSince)}
+                    </span>
                   </div>
-                </div>
-                <div className="text-center">
-                  <span className="text-xs text-[var(--text-muted)]">XP</span>
-                  <div className="font-mono text-lg font-semibold text-purple-400 mt-1">
-                    {stats.rank?.xp?.toLocaleString() ?? 0}
+                  <div className="px-5 py-4 flex flex-col gap-1">
+                    <span className="label">Win Rate</span>
+                    <span className="tabular-nums text-lg font-semibold text-ink">
+                      {stats.winRate}%
+                    </span>
+                  </div>
+                  <div className="px-5 py-4 flex flex-col gap-1">
+                    <span className="label">XP</span>
+                    <span className="tabular-nums text-lg font-semibold text-ink">
+                      {stats.rank?.xp?.toLocaleString() ?? 0}
+                    </span>
                   </div>
                 </div>
               </div>
-            </div>
+            </section>
 
             {/* Achievements */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
+            <section className="panel" aria-labelledby="acct-achievements">
               {/* Header */}
-              <div className="flex flex-col items-center gap-3 mb-8">
-                <span className="font-mono text-[11px] font-semibold tracking-[3px] text-[var(--accent-primary)]">
-                  [ACHIEVEMENTS]
-                </span>
-                <h2 className="text-xl font-bold tracking-[2px] text-[var(--text-primary)] uppercase">
-                  Trader Milestones
+              <div className="panel-head px-5">
+                <h2 id="acct-achievements" className="panel-title">
+                  Achievements
                 </h2>
-                <div className="w-16 h-[3px] rounded-full bg-[var(--accent-primary)]" />
-                <span className="text-[11px] font-mono text-[var(--text-dim)]">
+                <span className="text-xs tabular-nums text-muted">
                   {achievementStats.unlockedCount}/{achievementStats.totalCount} unlocked
                 </span>
               </div>
 
               {/* Badge Grid */}
-              <div className="grid grid-cols-5 gap-4">
-                {achievements.slice(0, 10).map((achievement, idx) => {
-                  const badgeConfig: Record<string, { icon: React.ReactNode; from: string; to: string; accent: string }> = {
-                    first_trade:   { icon: <Rocket size={22} />,     from: '#FF5C00', to: '#FF8C00', accent: '#FF5C00' },
-                    trader_10:     { icon: <Flame size={22} />,      from: '#22C55E', to: '#4ADE80', accent: '#22C55E' },
-                    trader_50:     { icon: <Briefcase size={22} />,  from: '#3B82F6', to: '#60A5FA', accent: '#3B82F6' },
-                    trader_100:    { icon: <Shield size={22} />,     from: '#A855F7', to: '#C084FC', accent: '#A855F7' },
-                    profit_1000:   { icon: <Gem size={22} />,        from: '#06B6D4', to: '#22D3EE', accent: '#06B6D4' },
-                    profit_10000:  { icon: <Sunrise size={22} />,    from: '#F59E0B', to: '#FBBF24', accent: '#F59E0B' },
-                    diversified_5: { icon: <Layers size={22} />,     from: '#EC4899', to: '#F472B6', accent: '#EC4899' },
-                    diversified_10:{ icon: <TrendingUp size={22} />, from: '#10B981', to: '#34D399', accent: '#10B981' },
-                    watchlist_10:  { icon: <Activity size={22} />,   from: '#6366F1', to: '#818CF8', accent: '#6366F1' },
-                    early_adopter: { icon: <Crown size={22} />,      from: '#FF5C00', to: '#FFD700', accent: '#FFD700' },
-                  };
+              <ul className="tile-grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]">
+                {achievements.slice(0, 10).map((achievement) => (
+                  <li
+                    key={achievement.id}
+                    title={achievement.description}
+                    className="flex flex-col items-center gap-3 px-3 py-5 text-center"
+                  >
+                    <span aria-hidden="true" className={achievement.unlocked ? "text-ink" : "text-muted"}>
+                      {BADGE_ICONS[achievement.id] ?? <Award size={18} />}
+                    </span>
 
-                  const fallbackColors = [
-                    { from: '#FF5C00', to: '#FF8C00', accent: '#FF5C00' },
-                    { from: '#22C55E', to: '#4ADE80', accent: '#22C55E' },
-                    { from: '#3B82F6', to: '#60A5FA', accent: '#3B82F6' },
-                    { from: '#A855F7', to: '#C084FC', accent: '#A855F7' },
-                    { from: '#06B6D4', to: '#22D3EE', accent: '#06B6D4' },
-                  ];
+                    {/* Info */}
+                    <span className="flex flex-col items-center gap-1">
+                      <span className={`text-sm font-semibold leading-tight ${achievement.unlocked ? "text-ink" : "text-ink-2"}`}>
+                        {achievement.name}
+                      </span>
+                      <span className="text-xs text-muted leading-snug">
+                        {achievement.description}
+                      </span>
+                    </span>
 
-                  const config = badgeConfig[achievement.id];
-                  const fb = fallbackColors[idx % fallbackColors.length];
-                  const from = config?.from ?? fb.from;
-                  const to = config?.to ?? fb.to;
-                  const accent = config?.accent ?? fb.accent;
-                  const icon = config?.icon ?? <Award size={22} />;
-                  const hexClip = 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)';
-                  const num = String(idx + 1).padStart(2, '0');
-
-                  return (
-                    <div
-                      key={achievement.id}
-                      title={achievement.description}
-                      className={`flex flex-col items-center gap-4 p-5 rounded-lg border transition-all cursor-help ${
-                        achievement.unlocked
-                          ? 'bg-[#111115] border-[#2A2A2E]'
-                          : 'bg-[#111115] border-[#1F1F23] opacity-40 grayscale'
-                      }`}
-                    >
-                      {/* Hexagonal badge */}
-                      <div className="relative w-[80px] h-[80px]">
-                        <div
-                          className="absolute inset-0"
-                          style={{
-                            clipPath: hexClip,
-                            background: `linear-gradient(180deg, ${from}, ${to})`,
-                          }}
-                        />
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <div
-                            className="w-[45px] h-[45px] rounded-full flex items-center justify-center"
-                            style={{ backgroundColor: '#0D0D0F' }}
-                          >
-                            <div style={{ color: accent }}>{icon}</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex flex-col items-center gap-1.5 text-center">
-                        <span
-                          className="font-mono text-[9px] font-semibold tracking-[2px]"
-                          style={{ color: accent }}
-                        >
-                          [{num}]
-                        </span>
-                        <span className="text-[11px] font-bold tracking-[1px] text-[var(--text-primary)] uppercase leading-tight">
-                          {achievement.name}
-                        </span>
-                        <span className="font-mono text-[10px] text-[#6B6B6B] leading-snug max-w-[140px]">
-                          {achievement.description}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                    {achievement.unlocked ? (
+                      <span className="tag tag-accent mt-auto">Unlocked</span>
+                    ) : (
+                      <span className="tag mt-auto">
+                        <Lock size={11} aria-hidden="true" />
+                        Locked
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
 
           {/* Right Column - Settings */}
-          <div className="w-[380px] flex flex-col gap-5">
+          <div className="w-full xl:w-[380px] xl:shrink-0 flex flex-col gap-5">
             {/* Notifications */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
-              <div className="flex items-center gap-3 mb-5">
-                <Bell size={18} className="text-[var(--text-muted)]" />
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <section className="panel" aria-labelledby="acct-notifications">
+              <div className="panel-head px-5">
+                <h2 id="acct-notifications" className="panel-title">
                   Notifications
                 </h2>
               </div>
 
-              <div className="flex flex-col gap-4">
+              <div className="p-5 flex flex-col gap-4">
                 {[
                   { key: "priceAlerts" as const, label: "Price Alerts", desc: "Get notified when prices hit your targets" },
                   { key: "tradeConfirmations" as const, label: "Trade Confirmations", desc: "Confirm before executing trades" },
                   { key: "weeklyReport" as const, label: "Weekly Report", desc: "Receive weekly performance summary" },
                   { key: "marketNews" as const, label: "Market News", desc: "Breaking news and market updates" },
                 ].map((item) => (
-                  <div key={item.key} className="flex items-center justify-between">
-                    <div>
-                      <span className="text-sm text-[var(--text-primary)]">{item.label}</span>
-                      <p className="text-[11px] text-[var(--text-muted)]">{item.desc}</p>
+                  <div key={item.key} className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <span className="text-sm text-ink">{item.label}</span>
+                      <p className="text-xs text-muted">{item.desc}</p>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.notifications[item.key]}
+                      aria-label={item.label}
                       onClick={() => handleNotificationToggle(item.key)}
-                      className={`w-11 h-6 rounded-full relative transition-colors ${
+                      className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
                         settings.notifications[item.key]
-                          ? "bg-[var(--accent-primary)]"
-                          : "bg-[var(--border-muted)]"
+                          ? "bg-accent"
+                          : "bg-rule-2"
                       }`}
                     >
-                      <div
-                        className={`w-5 h-5 rounded-full absolute top-0.5 transition-all ${
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-chalk transition-transform motion-reduce:transition-none ${
                           settings.notifications[item.key]
-                            ? "left-[22px] bg-white"
-                            : "left-0.5 bg-[var(--text-muted)]"
+                            ? "translate-x-5"
+                            : "translate-x-0"
                         }`}
                       />
                     </button>
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
 
             {/* Trading Preferences */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-6 border border-[var(--border-primary)]">
-              <div className="flex items-center gap-3 mb-5">
-                <TrendingUp size={18} className="text-[var(--text-muted)]" />
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <section className="panel" aria-labelledby="acct-trading">
+              <div className="panel-head px-5">
+                <h2 id="acct-trading" className="panel-title">
                   Trading Preferences
                 </h2>
               </div>
 
-              <div className="flex flex-col gap-4">
+              <div className="p-5 flex flex-col gap-4">
                 <div>
-                  <span className="text-xs font-medium text-[var(--text-muted)] mb-2 block">
+                  <span id="acct-order-type" className="field-label">
                     Default Order Type
                   </span>
-                  <div className="flex gap-2">
+                  <div role="group" aria-labelledby="acct-order-type" className="seg w-full">
                     <div className="relative flex-1 group/market">
                       <button
+                        type="button"
                         onClick={() => handleOrderTypeChange("MARKET")}
-                        className={`w-full py-2 rounded-lg text-xs font-medium transition-colors ${
-                          settings.preferences.defaultOrderType === "MARKET"
-                            ? "bg-[var(--accent-primary)] text-white"
-                            : "bg-[var(--bg-card-inner)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
+                        aria-pressed={settings.preferences.defaultOrderType === "MARKET"}
+                        aria-describedby="acct-tip-market"
+                        className={`seg-item w-full ${
+                          settings.preferences.defaultOrderType === "MARKET" ? "is-active" : ""
                         }`}
                       >
-                        MARKET
+                        Market
                       </button>
-                      <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 px-3 py-2 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] shadow-xl text-xs text-[var(--text-secondary)] opacity-0 invisible group-hover/market:opacity-100 group-hover/market:visible pointer-events-none transition-all duration-150 z-50">
+                      <div id="acct-tip-market" role="tooltip" className="popover absolute top-full left-0 mt-2 w-56 px-3 py-2 text-xs text-ink-2 opacity-0 invisible group-hover/market:opacity-100 group-hover/market:visible group-focus-within/market:opacity-100 group-focus-within/market:visible pointer-events-none transition-opacity duration-150 z-50">
                         Executes immediately at the current market price. Guaranteed to fill.
                       </div>
                     </div>
                     <div className="relative flex-1 group/limit">
                       <button
+                        type="button"
                         onClick={() => handleOrderTypeChange("LIMIT")}
-                        className={`w-full py-2 rounded-lg text-xs font-medium transition-colors ${
-                          settings.preferences.defaultOrderType === "LIMIT"
-                            ? "bg-[var(--accent-primary)] text-white"
-                            : "bg-[var(--bg-card-inner)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
+                        aria-pressed={settings.preferences.defaultOrderType === "LIMIT"}
+                        aria-describedby="acct-tip-limit"
+                        className={`seg-item w-full ${
+                          settings.preferences.defaultOrderType === "LIMIT" ? "is-active" : ""
                         }`}
                       >
-                        LIMIT
+                        Limit
                       </button>
-                      <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 px-3 py-2 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] shadow-xl text-xs text-[var(--text-secondary)] opacity-0 invisible group-hover/limit:opacity-100 group-hover/limit:visible pointer-events-none transition-all duration-150 z-50">
+                      <div id="acct-tip-limit" role="tooltip" className="popover absolute top-full right-0 mt-2 w-56 px-3 py-2 text-xs text-ink-2 opacity-0 invisible group-hover/limit:opacity-100 group-hover/limit:visible group-focus-within/limit:opacity-100 group-focus-within/limit:visible pointer-events-none transition-opacity duration-150 z-50">
                         Executes only when the price reaches your specified limit. May not fill if the price doesn&apos;t reach your target.
                       </div>
                     </div>
@@ -1139,96 +1112,99 @@ export default function AccountPage() {
                   { key: "showProfitLoss" as const, label: "Show profit/loss on holdings" },
                   { key: "compactMode" as const, label: "Compact view mode" },
                 ].map((item) => (
-                  <div key={item.key} className="flex items-center justify-between">
-                    <span className="text-sm text-[var(--text-primary)]">{item.label}</span>
+                  <div key={item.key} className="flex items-center justify-between gap-4">
+                    <span className="text-sm text-ink min-w-0">{item.label}</span>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.preferences[item.key]}
+                      aria-label={item.label}
                       onClick={() => handlePreferenceToggle(item.key)}
-                      className={`w-11 h-6 rounded-full relative transition-colors ${
+                      className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
                         settings.preferences[item.key]
-                          ? "bg-[var(--accent-primary)]"
-                          : "bg-[var(--border-muted)]"
+                          ? "bg-accent"
+                          : "bg-rule-2"
                       }`}
                     >
-                      <div
-                        className={`w-5 h-5 rounded-full absolute top-0.5 transition-all ${
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-chalk transition-transform motion-reduce:transition-none ${
                           settings.preferences[item.key]
-                            ? "left-[22px] bg-white"
-                            : "left-0.5 bg-[var(--text-muted)]"
+                            ? "translate-x-5"
+                            : "translate-x-0"
                         }`}
                       />
                     </button>
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
 
             {/* Quick Links */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] overflow-hidden">
+            <div className="panel overflow-hidden">
               <button
+                type="button"
                 onClick={() => setShowSecurityModal(true)}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[var(--bg-muted)] transition-colors border-b border-[var(--border-primary)]"
+                aria-haspopup="dialog"
+                className="list-row w-full justify-between px-5 py-4 text-left"
               >
-                <div className="flex items-center gap-3">
-                  <Shield size={18} className="text-[var(--text-muted)]" />
-                  <span className="text-sm text-[var(--text-primary)]">Security Settings</span>
-                </div>
-                <ChevronRight size={16} className="text-[var(--text-muted)]" />
+                <span className="flex items-center gap-3">
+                  <Shield size={16} aria-hidden="true" className="text-muted" />
+                  <span className="text-sm text-ink">Security Settings</span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="text-muted" />
               </button>
 
               <button
+                type="button"
                 onClick={() => setShowAppearanceModal(true)}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[var(--bg-muted)] transition-colors border-b border-[var(--border-primary)]"
+                aria-haspopup="dialog"
+                className="list-row w-full justify-between px-5 py-4 text-left"
               >
-                <div className="flex items-center gap-3">
-                  <Palette size={18} className="text-[var(--text-muted)]" />
-                  <span className="text-sm text-[var(--text-primary)]">Appearance</span>
-                </div>
-                <ChevronRight size={16} className="text-[var(--text-muted)]" />
-              </button>
-
-              </div>
-
-            {/* Danger Zone */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] overflow-hidden">
-              <div className="px-5 pt-4 pb-3">
-                <span className="text-[10px] font-bold tracking-[1.5px] uppercase text-[var(--text-dim)]">Danger Zone</span>
-              </div>
-
-              <button
-                onClick={() => setShowResetModal(true)}
-                disabled={isSaving}
-                className="w-full flex items-center gap-4 px-5 py-4 hover:bg-yellow-500/5 transition-colors border-t border-[var(--border-primary)] group disabled:opacity-50"
-              >
-                <div className="w-9 h-9 rounded-lg bg-yellow-500/10 flex items-center justify-center group-hover:bg-yellow-500/20 transition-colors">
-                  <RotateCcw size={16} className="text-yellow-500" />
-                </div>
-                <div className="flex-1 text-left">
-                  <span className="text-sm font-medium text-[var(--text-primary)] block">
-                    {isSaving ? "Resetting..." : "Reset Account"}
-                  </span>
-                  <span className="text-[11px] text-[var(--text-dim)]">
-                    Clear all trades, holdings, and alerts
-                  </span>
-                </div>
-                <ChevronRight size={16} className="text-[var(--text-dim)] group-hover:text-yellow-500 transition-colors" />
-              </button>
-
-              <button
-                onClick={handleSignOut}
-                className="w-full flex items-center gap-4 px-5 py-4 hover:bg-[var(--accent-red)]/5 transition-colors border-t border-[var(--border-primary)] group"
-              >
-                <div className="w-9 h-9 rounded-lg bg-[var(--accent-red)]/10 flex items-center justify-center group-hover:bg-[var(--accent-red)]/20 transition-colors">
-                  <LogOut size={16} className="text-[var(--accent-red)]" />
-                </div>
-                <div className="flex-1 text-left">
-                  <span className="text-sm font-medium text-[var(--text-primary)] block">Sign Out</span>
-                  <span className="text-[11px] text-[var(--text-dim)]">
-                    End your current session
-                  </span>
-                </div>
-                <ChevronRight size={16} className="text-[var(--text-dim)] group-hover:text-[var(--accent-red)] transition-colors" />
+                <span className="flex items-center gap-3">
+                  <Palette size={16} aria-hidden="true" className="text-muted" />
+                  <span className="text-sm text-ink">Appearance</span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="text-muted" />
               </button>
             </div>
+
+            {/* Danger Zone */}
+            <section className="panel overflow-hidden" aria-labelledby="acct-danger">
+              <div className="panel-head px-5">
+                <h2 id="acct-danger" className="panel-title">Danger Zone</h2>
+              </div>
+
+              <div className="list-row justify-between gap-4 px-5 py-4">
+                <span className="text-sm text-ink-2 min-w-0">
+                  Clear all trades, holdings, and alerts
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowResetModal(true)}
+                  disabled={isSaving}
+                  aria-haspopup="dialog"
+                  className="btn btn-danger btn-sm shrink-0"
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  {isSaving ? "Resetting..." : "Reset Account"}
+                </button>
+              </div>
+
+              <div className="list-row justify-between gap-4 px-5 py-4">
+                <span className="text-sm text-ink-2 min-w-0">
+                  End your current session
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="btn btn-secondary btn-sm shrink-0"
+                >
+                  <LogOut size={14} aria-hidden="true" />
+                  Sign Out
+                </button>
+              </div>
+            </section>
           </div>
         </div>
       </main>
@@ -1245,66 +1221,64 @@ export default function AccountPage() {
         <div className="flex flex-col gap-4">
           {securityView === 'overview' && (
             <>
-              <div className="flex items-center gap-4 p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                  <Lock size={20} className="text-blue-500" />
-                </div>
-                <div className="flex-1">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">Password</span>
-                  <p className="text-xs text-[var(--text-muted)]">
+              <div className="well flex items-center gap-4 p-4">
+                <Lock size={16} aria-hidden="true" className="text-muted shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-medium text-ink">Password</span>
+                  <p className="text-xs text-muted">
                     {profile?.passwordChangedAt
                       ? `Last changed ${Math.floor((Date.now() - new Date(profile.passwordChangedAt).getTime()) / (1000 * 60 * 60 * 24))} days ago`
                       : "Never changed"}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setSecurityView('password')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[var(--border-muted)] transition-colors"
+                  className="btn btn-secondary btn-sm shrink-0"
                 >
                   Change
                 </button>
               </div>
 
-              <div className="flex items-center gap-4 p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                  <Smartphone size={20} className="text-purple-500" />
-                </div>
-                <div className="flex-1">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">Two-Factor Auth</span>
-                  <p className="text-xs text-[var(--text-muted)]">
+              <div className="well flex items-center gap-4 p-4">
+                <Smartphone size={16} aria-hidden="true" className="text-muted shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-medium text-ink">Two-Factor Auth</span>
+                  <p className="text-xs text-muted">
                     {profile?.is2faEnabled ? "Enabled" : "Not enabled"}
                   </p>
                 </div>
                 {profile?.is2faEnabled ? (
                   <button
+                    type="button"
                     onClick={() => setSecurityView('2fa-disable')}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-red)]/10 text-[var(--accent-red)] hover:bg-[var(--accent-red)]/20 transition-colors"
+                    className="btn btn-danger btn-sm shrink-0"
                   >
                     Disable
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={handleStart2FASetup}
                     disabled={isSaving}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                    className="btn btn-primary btn-sm shrink-0"
                   >
                     {isSaving ? "..." : "Enable"}
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-4 p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                <div className="w-10 h-10 rounded-lg bg-green-500/10 flex items-center justify-center">
-                  <Key size={20} className="text-green-500" />
-                </div>
-                <div className="flex-1">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">API Keys</span>
-                  <p className="text-xs text-[var(--text-muted)]">Manage API access</p>
+              <div className="well flex items-center gap-4 p-4">
+                <Key size={16} aria-hidden="true" className="text-muted shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-medium text-ink">API Keys</span>
+                  <p className="text-xs text-muted">Manage API access</p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleLoadAPIKeys}
                   disabled={isSaving}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[var(--border-muted)] transition-colors disabled:opacity-50"
+                  className="btn btn-secondary btn-sm shrink-0"
                 >
                   Manage
                 </button>
@@ -1314,44 +1288,49 @@ export default function AccountPage() {
 
           {securityView === 'password' && (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[var(--text-muted)]">Current Password</label>
+              <div>
+                <label htmlFor="acct-current-password" className="field-label">Current Password</label>
                 <input
+                  id="acct-current-password"
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  className="field"
                 />
               </div>
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[var(--text-muted)]">New Password</label>
+              <div>
+                <label htmlFor="acct-new-password" className="field-label">New Password</label>
                 <input
+                  id="acct-new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min. 8 characters"
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  className="field"
                 />
               </div>
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[var(--text-muted)]">Confirm New Password</label>
+              <div>
+                <label htmlFor="acct-confirm-password" className="field-label">Confirm New Password</label>
                 <input
+                  id="acct-confirm-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  className="field"
                 />
               </div>
               <button
+                type="button"
                 onClick={handleChangePassword}
                 disabled={isSaving || !currentPassword || !newPassword || !confirmPassword}
-                className="w-full py-2.5 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                className="btn btn-primary btn-block"
               >
                 {isSaving ? "Changing..." : "Change Password"}
               </button>
               <button
+                type="button"
                 onClick={() => { setSecurityView('overview'); setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setError(null); }}
-                className="text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                className="btn btn-ghost btn-block"
               >
                 Back
               </button>
@@ -1362,67 +1341,72 @@ export default function AccountPage() {
             <div className="flex flex-col gap-4">
               {backupCodes.length === 0 ? (
                 <>
-                  <p className="text-sm text-[var(--text-muted)]">
+                  <p className="text-sm text-muted">
                     Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
                   </p>
                   {qrCode && (
-                    <div className="flex justify-center p-4 bg-white rounded-lg">
+                    <div className="flex justify-center p-4 bg-chalk rounded-md">
                       <img src={qrCode} alt="2FA QR Code" className="w-48 h-48" />
                     </div>
                   )}
-                  <div className="p-3 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                    <span className="text-[10px] text-[var(--text-muted)] block mb-1">Manual entry key</span>
-                    <code className="text-xs font-mono text-[var(--text-primary)] break-all">{totpSecret}</code>
+                  <div className="well p-3">
+                    <span className="label block mb-1">Manual entry key</span>
+                    <code className="font-sans text-xs tabular-nums text-ink break-all">{totpSecret}</code>
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-[var(--text-muted)]">Enter 6-digit code</label>
+                  <div>
+                    <label htmlFor="acct-totp" className="field-label">Enter 6-digit code</label>
                     <input
+                      id="acct-totp"
                       type="text"
                       value={totpCode}
                       onChange={(e) => setTotpCode(e.target.value)}
                       maxLength={6}
                       placeholder="000000"
-                      className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-center text-lg font-mono tracking-[4px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                      className="field text-center text-lg tabular-nums"
                     />
                   </div>
                   <button
+                    type="button"
                     onClick={handleVerify2FA}
                     disabled={isSaving || totpCode.length !== 6}
-                    className="w-full py-2.5 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                    className="btn btn-primary btn-block"
                   >
                     {isSaving ? "Verifying..." : "Verify & Enable"}
                   </button>
                   <button
+                    type="button"
                     onClick={() => { setSecurityView('overview'); setQrCode(""); setTotpSecret(""); setTotpCode(""); setError(null); }}
-                    className="text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                    className="btn btn-ghost btn-block"
                   >
                     Cancel
                   </button>
                 </>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 text-[var(--accent-green)]">
-                    <Check size={18} />
-                    <span className="text-sm font-medium">Two-factor authentication enabled</span>
+                  <div className="flex items-center gap-2" role="status">
+                    <Check size={16} aria-hidden="true" className="text-success shrink-0" />
+                    <span className="text-sm font-medium text-ink">Two-factor authentication enabled</span>
                   </div>
-                  <p className="text-sm text-[var(--text-muted)]">
+                  <p className="text-sm text-muted">
                     Save these backup codes in a safe place. Each code can only be used once.
                   </p>
-                  <div className="grid grid-cols-2 gap-2 p-4 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
+                  <div className="well grid grid-cols-2 gap-2 p-4">
                     {backupCodes.map((code, i) => (
-                      <code key={i} className="text-xs font-mono text-[var(--text-primary)] text-center py-1">{code}</code>
+                      <code key={i} className="font-sans text-xs tabular-nums text-ink text-center py-1">{code}</code>
                     ))}
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleCopyKey(backupCodes.join('\n'))}
-                    className="flex items-center justify-center gap-2 w-full py-2 rounded-lg bg-[var(--bg-muted)] text-sm text-[var(--text-primary)] hover:bg-[var(--border-muted)] transition-colors"
+                    className="btn btn-secondary btn-block"
                   >
-                    <Copy size={14} />
+                    <Copy size={14} aria-hidden="true" />
                     {keyCopied ? "Copied!" : "Copy All"}
                   </button>
                   <button
+                    type="button"
                     onClick={() => { setSecurityView('overview'); setBackupCodes([]); setQrCode(""); setTotpSecret(""); }}
-                    className="w-full py-2.5 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors"
+                    className="btn btn-primary btn-block"
                   >
                     Done
                   </button>
@@ -1433,28 +1417,31 @@ export default function AccountPage() {
 
           {securityView === '2fa-disable' && (
             <div className="flex flex-col gap-4">
-              <p className="text-sm text-[var(--text-muted)]">
+              <p className="text-sm text-muted">
                 Enter your password to disable two-factor authentication.
               </p>
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[var(--text-muted)]">Password</label>
+              <div>
+                <label htmlFor="acct-disable-password" className="field-label">Password</label>
                 <input
+                  id="acct-disable-password"
                   type="password"
                   value={disablePassword}
                   onChange={(e) => setDisablePassword(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  className="field"
                 />
               </div>
               <button
+                type="button"
                 onClick={handleDisable2FA}
                 disabled={isSaving || !disablePassword}
-                className="w-full py-2.5 rounded-lg bg-[var(--accent-red)] text-sm font-medium text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                className="btn btn-danger btn-block"
               >
                 {isSaving ? "Disabling..." : "Disable 2FA"}
               </button>
               <button
+                type="button"
                 onClick={() => { setSecurityView('overview'); setDisablePassword(""); setError(null); }}
-                className="text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                className="btn btn-ghost btn-block"
               >
                 Cancel
               </button>
@@ -1466,27 +1453,29 @@ export default function AccountPage() {
               {apiKeys.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   {apiKeys.map((key) => (
-                    <div key={key.id} className="flex items-center justify-between p-3 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                      <div>
-                        <span className="text-sm font-medium text-[var(--text-primary)]">{key.name}</span>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <code className="text-[10px] font-mono text-[var(--text-muted)]">{key.keyPrefix}...</code>
-                          <span className="text-[10px] text-[var(--text-dim)]">
+                    <div key={key.id} className="well flex items-center justify-between gap-3 p-3">
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium text-ink">{key.name}</span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
+                          <code className="font-sans text-xs tabular-nums text-muted">{key.keyPrefix}...</code>
+                          <span className="text-xs text-muted tabular-nums">
                             Created {new Date(key.createdAt).toLocaleDateString()}
                           </span>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => handleRevokeAPIKey(key.id)}
-                        className="p-1.5 rounded-lg hover:bg-[var(--accent-red)]/10 text-[var(--text-muted)] hover:text-[var(--accent-red)] transition-colors"
+                        aria-label={`Revoke ${key.name}`}
+                        className="btn btn-ghost btn-icon shrink-0 hover:text-down"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-[var(--text-muted)] text-center py-4">No API keys yet</p>
+                <p className="empty py-6">No API keys yet</p>
               )}
 
               <div className="flex gap-2">
@@ -1495,21 +1484,24 @@ export default function AccountPage() {
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
                   placeholder="Key name (e.g. Trading Bot)"
-                  className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  aria-label="Key name"
+                  className="field flex-1 min-w-0"
                 />
                 <button
+                  type="button"
                   onClick={handleCreateAPIKey}
                   disabled={isSaving || !newKeyName.trim()}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                  className="btn btn-primary shrink-0"
                 >
-                  <Plus size={14} />
+                  <Plus size={14} aria-hidden="true" />
                   Create
                 </button>
               </div>
 
               <button
+                type="button"
                 onClick={() => { setSecurityView('overview'); setError(null); }}
-                className="text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                className="btn btn-ghost btn-block"
               >
                 Back
               </button>
@@ -1518,23 +1510,27 @@ export default function AccountPage() {
 
           {securityView === 'api-key-created' && (
             <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-2 text-[var(--accent-green)]">
-                <Check size={18} />
-                <span className="text-sm font-medium">API key created</span>
+              <div className="flex items-center gap-2" role="status">
+                <Check size={16} aria-hidden="true" className="text-success shrink-0" />
+                <span className="text-sm font-medium text-ink">API key created</span>
               </div>
-              <p className="text-sm text-yellow-500">
+              <p className="notice notice-warn">
+                <AlertTriangle size={16} aria-hidden="true" className="text-warn shrink-0 mt-0.5" />
                 This key will not be shown again. Copy it now.
               </p>
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                <code className="flex-1 text-xs font-mono text-[var(--text-primary)] break-all">{createdKey}</code>
+              <div className="well flex items-center gap-2 p-3">
+                <code className="flex-1 min-w-0 font-sans text-xs tabular-nums text-ink break-all">{createdKey}</code>
                 <button
+                  type="button"
                   onClick={() => handleCopyKey(createdKey)}
-                  className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] transition-colors flex-shrink-0"
+                  aria-label={keyCopied ? "Copied" : "Copy API key"}
+                  className="btn btn-ghost btn-icon shrink-0"
                 >
-                  {keyCopied ? <Check size={14} className="text-[var(--accent-green)]" /> : <Copy size={14} className="text-[var(--text-muted)]" />}
+                  {keyCopied ? <Check size={14} aria-hidden="true" className="text-success" /> : <Copy size={14} aria-hidden="true" />}
                 </button>
               </div>
               <button
+                type="button"
                 onClick={async () => {
                   const result = await userAPI.getAPIKeys();
                   setApiKeys(result.keys);
@@ -1542,7 +1538,7 @@ export default function AccountPage() {
                   setKeyCopied(false);
                   setSecurityView('api-keys');
                 }}
-                className="w-full py-2.5 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors"
+                className="btn btn-primary btn-block"
               >
                 Done
               </button>
@@ -1551,9 +1547,9 @@ export default function AccountPage() {
 
           {/* Error display within modal */}
           {error && securityView !== 'overview' && (
-            <div className="px-3 py-2 rounded-lg bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/30 text-xs text-[var(--accent-red)]">
-              {error}
-              <button onClick={() => setError(null)} className="ml-2 underline">Dismiss</button>
+            <div className="notice notice-error items-center text-xs" role="alert">
+              <span className="flex-1 min-w-0">{error}</span>
+              <button type="button" onClick={() => setError(null)} className="btn btn-ghost btn-sm shrink-0">Dismiss</button>
             </div>
           )}
         </div>
@@ -1565,38 +1561,30 @@ export default function AccountPage() {
         onClose={() => setShowAppearanceModal(false)}
         title="Settings"
       >
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           {/* Market Selection */}
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <Globe size={16} className="text-[var(--text-muted)]" />
-              <span className="text-xs font-medium text-[var(--text-muted)]">Market</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <span id="acct-market-label" className="field-label mb-2">Market</span>
+            <div role="group" aria-labelledby="acct-market-label" className="grid grid-cols-2 gap-3">
               {AVAILABLE_MARKETS.map((mkt) => (
                 <button
                   key={mkt.code}
+                  type="button"
                   onClick={() => handleMarketChange(mkt.code)}
-                  className={`flex flex-col items-start gap-1 p-4 rounded-lg border transition-all text-left ${
+                  aria-pressed={(settings.display.market || market) === mkt.code}
+                  className={`flex flex-col items-start gap-1 p-4 rounded-md border text-left transition-colors ${
                     (settings.display.market || market) === mkt.code
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10"
-                      : "border-[var(--border-primary)] hover:border-[var(--accent-primary)] bg-[var(--bg-card-inner)]"
+                      ? "border-accent bg-paper-3"
+                      : "border-rule bg-paper hover:border-rule-2 hover:bg-paper-3"
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{mkt.flag}</span>
-                    <span className={`text-sm font-medium ${
-                      (settings.display.market || market) === mkt.code
-                        ? "text-[var(--accent-primary)]"
-                        : "text-[var(--text-primary)]"
-                    }`}>
-                      {mkt.name}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-[var(--text-muted)]">
+                  <span className="text-sm font-medium text-ink">
+                    {mkt.name}
+                  </span>
+                  <span className="text-xs text-muted">
                     {mkt.exchanges.join(' / ')}
                   </span>
-                  <span className="text-[10px] text-[var(--text-dim)]">
+                  <span className="text-xs text-muted">
                     {mkt.description}
                   </span>
                 </button>
@@ -1604,84 +1592,64 @@ export default function AccountPage() {
             </div>
           </div>
 
-          <div className="border-t border-[var(--border-primary)] pt-4">
-            <span className="text-xs font-medium text-[var(--text-muted)]">Theme</span>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              { value: 'DARK' as const, label: 'Dark', icon: Moon },
-              { value: 'LIGHT' as const, label: 'Light', icon: Sun },
-              { value: 'AUTO' as const, label: 'System', icon: Monitor },
-            ].map((theme) => (
-              <button
-                key={theme.value}
-                onClick={() => handleThemeChange(theme.value)}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${
-                  settings.display.theme === theme.value
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10"
-                    : "border-[var(--border-primary)] hover:border-[var(--accent-primary)] bg-[var(--bg-card-inner)]"
-                }`}
-              >
-                <theme.icon
-                  size={24}
-                  className={
-                    settings.display.theme === theme.value
-                      ? "text-[var(--accent-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }
-                />
-                <span
-                  className={`text-sm font-medium ${
-                    settings.display.theme === theme.value
-                      ? "text-[var(--accent-primary)]"
-                      : "text-[var(--text-primary)]"
-                  }`}
-                >
-                  {theme.label}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-4 pt-4 border-t border-[var(--border-primary)]">
-            <div className="flex items-center gap-2 mb-3">
-              <Coins size={16} className="text-[var(--text-muted)]" />
-              <span className="text-xs font-medium text-[var(--text-muted)]">Currency</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 max-h-[180px] overflow-y-auto pr-1">
-              {AVAILABLE_CURRENCIES.map((curr) => (
+          <div className="border-t border-rule pt-5">
+            <span id="acct-theme-label" className="field-label mb-2">Theme</span>
+            <div role="group" aria-labelledby="acct-theme-label" className="seg w-full">
+              {[
+                { value: 'DARK' as const, label: 'Dark', icon: Moon },
+                { value: 'LIGHT' as const, label: 'Light', icon: Sun },
+                { value: 'AUTO' as const, label: 'System', icon: Monitor },
+              ].map((theme) => (
                 <button
-                  key={curr.code}
-                  onClick={() => handleCurrencyChange(curr.code)}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border transition-all ${
-                    (settings.display.currency || currency) === curr.code
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10"
-                      : "border-[var(--border-primary)] hover:border-[var(--accent-primary)] bg-[var(--bg-card-inner)]"
+                  key={theme.value}
+                  type="button"
+                  onClick={() => handleThemeChange(theme.value)}
+                  aria-pressed={settings.display.theme === theme.value}
+                  className={`seg-item flex-1 ${
+                    settings.display.theme === theme.value ? "is-active" : ""
                   }`}
                 >
-                  <span className={`text-lg font-mono ${
-                    (settings.display.currency || currency) === curr.code
-                      ? "text-[var(--accent-primary)]"
-                      : "text-[var(--text-muted)]"
-                  }`}>
-                    {curr.symbol}
-                  </span>
-                  <div className="text-left">
-                    <div className={`text-xs font-medium ${
-                      (settings.display.currency || currency) === curr.code
-                        ? "text-[var(--accent-primary)]"
-                        : "text-[var(--text-primary)]"
-                    }`}>
-                      {curr.code}
-                    </div>
-                    <div className="text-[10px] text-[var(--text-muted)]">{curr.name}</div>
-                  </div>
+                  <theme.icon size={14} aria-hidden="true" />
+                  {theme.label}
                 </button>
               ))}
             </div>
           </div>
 
-          <p className="text-xs text-[var(--text-dim)] text-center mt-2">
+          <div className="border-t border-rule pt-5">
+            <span id="acct-currency-label" className="field-label mb-2">Currency</span>
+            <div role="group" aria-labelledby="acct-currency-label" className="grid grid-cols-2 gap-2 max-h-[180px] overflow-y-auto pr-1">
+              {AVAILABLE_CURRENCIES.map((curr) => (
+                <button
+                  key={curr.code}
+                  type="button"
+                  onClick={() => handleCurrencyChange(curr.code)}
+                  aria-pressed={(settings.display.currency || currency) === curr.code}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-md border text-left transition-colors ${
+                    (settings.display.currency || currency) === curr.code
+                      ? "border-accent bg-paper-3"
+                      : "border-rule bg-paper hover:border-rule-2 hover:bg-paper-3"
+                  }`}
+                >
+                  <span className={`w-7 shrink-0 text-base font-semibold tabular-nums ${
+                    (settings.display.currency || currency) === curr.code
+                      ? "text-ink"
+                      : "text-muted"
+                  }`}>
+                    {curr.symbol}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      {curr.code}
+                    </span>
+                    <span className="block text-xs text-muted truncate">{curr.name}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs text-muted text-center">
             Preferences are saved automatically.
           </p>
         </div>
@@ -1689,52 +1657,43 @@ export default function AccountPage() {
 
       {/* Reset Account Confirmation Modal */}
       {showResetModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setShowResetModal(false)} />
-          <div className="relative bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] w-full max-w-md mx-4 shadow-2xl">
+        <div className="fixed inset-0 z-(--z-modal) flex items-center justify-center">
+          <div className="absolute inset-0 scrim" onClick={() => setShowResetModal(false)} />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="acct-reset-title"
+            className="dialog shadow-none relative w-full max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          >
             <div className="p-6 text-center">
-              <div className="w-14 h-14 rounded-full bg-yellow-500/10 flex items-center justify-center mx-auto mb-4">
-                <AlertTriangle size={28} className="text-yellow-500" />
-              </div>
-              <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-2">Reset Account?</h3>
-              <p className="text-sm text-[var(--text-muted)] mb-5">
+              <AlertTriangle size={24} aria-hidden="true" className="text-warn mx-auto mb-3" />
+              <h3 id="acct-reset-title" className="text-lg font-semibold text-ink mb-2 mx-auto">Reset Account?</h3>
+              <p className="text-sm text-muted mb-5">
                 This action cannot be undone. The following will be permanently deleted:
               </p>
-              <div className="bg-[var(--bg-primary)] rounded-lg p-4 mb-5 text-left space-y-2">
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> All trade history will be erased
-                </div>
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> All holdings will be removed
-                </div>
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> Watchlist and price alerts will be cleared
-                </div>
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> All achievements and XP will be reset
-                </div>
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> Pending limit orders will be cancelled
-                </div>
-                <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="text-yellow-500">&#8226;</span> Buying power will reset to initial balance
-                </div>
-              </div>
-              <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-lg px-4 py-3 mb-5">
-                <p className="text-xs text-yellow-500 font-medium">
-                  You can only reset your account once every 30 days.
-                </p>
-              </div>
-              <div className="flex gap-3">
+              <ul className="well py-4 pr-4 pl-9 mb-5 text-left list-disc marker:text-muted space-y-2 text-sm text-ink-2">
+                <li>All trade history will be erased</li>
+                <li>All holdings will be removed</li>
+                <li>Watchlist and price alerts will be cleared</li>
+                <li>All achievements and XP will be reset</li>
+                <li>Pending limit orders will be cancelled</li>
+                <li>Buying power will reset to initial balance</li>
+              </ul>
+              <p className="notice notice-warn mb-5 text-xs font-medium text-left">
+                You can only reset your account once every 30 days.
+              </p>
+              <div className="flex flex-wrap gap-3">
                 <button
+                  type="button"
                   onClick={() => setShowResetModal(false)}
-                  className="flex-1 px-4 py-2.5 rounded-lg border border-[var(--border-primary)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)] transition-colors"
+                  className="btn btn-secondary flex-1"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleResetAccount}
-                  className="flex-1 px-4 py-2.5 rounded-lg bg-yellow-500 text-black text-sm font-medium hover:bg-yellow-400 transition-colors"
+                  className="btn btn-danger flex-1"
                 >
                   Reset Account
                 </button>
