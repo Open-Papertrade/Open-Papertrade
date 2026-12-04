@@ -108,89 +108,88 @@ export default function SignupPage() {
     }
   };
 
+
+  const brand = (
+    <Link href="/" aria-label="Open Papertrade, home" className="flex items-center gap-2 self-start rounded-sm">
+      <img src="/logo.png" alt="" width={28} height={28} className="shrink-0" />
+      <span className="wordmark">
+        OPEN <span className="wordmark-accent">PAPERTRADE</span>
+      </span>
+    </Link>
+  );
+
   // Show verification sent screen
   if (verificationSent) {
     return (
-      <div className="flex h-full w-full bg-[var(--bg-primary)]">
+      <div className="flex min-h-full w-full bg-paper">
         {/* Left Panel - Branding */}
-        <div className="hidden lg:flex flex-1 flex-col justify-between bg-[var(--bg-sidebar)] p-[60px]">
-          <Link href="/" className="flex items-center gap-3.5 hover:opacity-80 transition-opacity">
-            <img src="/logo.png" alt="Open Papertrade" width={40} height={40} />
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-lg tracking-[4px] text-[var(--text-primary)]">
-                OPEN
-              </span>
-              <span className="font-mono text-lg font-bold tracking-[4px] text-[var(--accent-primary)]">
-                PAPERTRADE
-              </span>
-            </div>
-          </Link>
+        <div className="hidden lg:flex flex-1 flex-col justify-between bg-paper-2 border-r border-rule p-[60px]">
+          {brand}
 
           <div className="flex flex-col gap-8">
-            <h1 className="font-serif text-[56px] font-medium leading-[1.1] tracking-[-1px] text-[var(--text-primary)]">
+            <h1 className="page-title text-4xl">
               Almost There.
             </h1>
-            <p className="text-lg text-[var(--text-muted)] leading-[1.6]">
+            <p className="text-lg text-muted leading-relaxed">
               Just one more step to start your
               <br />
               paper trading journey.
             </p>
           </div>
 
-          <div />
+          <div aria-hidden="true" />
         </div>
 
         {/* Right Panel - Verification Message */}
-        <div className="flex flex-col items-center justify-center w-full lg:w-[520px] lg:min-w-[520px] px-8 py-10 lg:px-[80px]">
+        <div className="flex flex-col items-center justify-center-safe w-full lg:w-[520px] lg:min-w-[520px] px-8 py-10 lg:px-[80px]">
           <div className="flex flex-col items-center gap-6 w-full max-w-[360px] text-center">
-            <div className="w-16 h-16 rounded-full bg-[var(--accent-primary)]/10 flex items-center justify-center">
-              <Mail size={32} className="text-[var(--accent-primary)]" />
-            </div>
+            <Mail size={28} aria-hidden="true" className="text-muted" />
 
-            <div className="flex flex-col gap-2">
-              <h2 className="font-serif text-[28px] font-medium text-[var(--text-primary)]">
+            <div className="flex flex-col gap-2 w-full">
+              <h2 className="page-title">
                 Check your email
               </h2>
-              <p className="text-[15px] text-[var(--text-muted)] leading-[1.6]">
+              <p className="text-base text-muted leading-relaxed">
                 We sent a verification link to
               </p>
-              <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+              <p className="text-base font-semibold text-ink wrap-anywhere">
                 {verificationEmail}
               </p>
             </div>
 
-            <p className="text-sm text-[var(--text-muted)] leading-[1.6]">
+            <p className="text-sm text-muted leading-relaxed">
               Click the link in the email to verify your account and start trading.
               The link will open automatically in your browser.
             </p>
 
             {/* Resend section */}
-            <div className="flex flex-col items-center gap-3 w-full pt-4 border-t border-[var(--border-primary)]">
-              <span className="text-sm text-[var(--text-muted)]">
+            <div className="flex flex-col items-center gap-3 w-full pt-4 border-t border-rule">
+              <span className="text-sm text-muted">
                 Didn&apos;t receive the email?
               </span>
               <button
+                type="button"
                 onClick={handleResend}
                 disabled={resendLoading}
-                className="text-sm font-semibold text-[var(--accent-primary)] hover:opacity-80 transition-opacity disabled:opacity-50"
+                className="btn btn-secondary"
               >
-                {resendLoading ? "Sending..." : "Resend verification email"}
+                {resendLoading ? "Sending…" : "Resend verification email"}
               </button>
 
               {resendMessage && (
-                <p className="text-sm text-green-400">{resendMessage}</p>
+                <div role="status" className="notice notice-success w-full justify-center">{resendMessage}</div>
               )}
               {error && (
-                <p className="text-sm text-red-400">{error}</p>
+                <div role="alert" className="notice notice-error w-full justify-center">{error}</div>
               )}
             </div>
 
             {/* Back to login */}
             <Link
               href="/login"
-              className="flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors mt-2"
+              className="flex items-center gap-2 text-sm mt-2 font-medium text-ink-2 hover:text-ink hover:underline focus-visible:underline underline-offset-4 rounded-sm"
             >
-              <ArrowLeft size={16} />
+              <ArrowLeft size={16} aria-hidden="true" />
               Back to login
             </Link>
           </div>
@@ -200,90 +199,59 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex h-full w-full bg-[var(--bg-primary)]">
+    <div className="flex min-h-full w-full bg-paper">
       {/* Left Panel - Branding */}
-      <div className="hidden lg:flex flex-1 flex-col justify-between bg-[var(--bg-sidebar)] p-[60px]">
+      <div className="hidden lg:flex flex-1 flex-col justify-between bg-paper-2 border-r border-rule p-[60px]">
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-3.5 hover:opacity-80 transition-opacity">
-          <img src="/logo.png" alt="Open Papertrade" width={40} height={40} />
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-lg tracking-[4px] text-[var(--text-primary)]">
-              OPEN
-            </span>
-            <span className="font-mono text-lg font-bold tracking-[4px] text-[var(--accent-primary)]">
-              PAPERTRADE
-            </span>
-          </div>
-        </Link>
+        {brand}
 
         {/* Center Content */}
         <div className="flex flex-col gap-8">
-          <h1 className="font-serif text-[56px] font-medium leading-[1.1] tracking-[-1px] text-[var(--text-primary)]">
+          <h1 className="page-title text-4xl">
             Start Your
             <br />
             Trading Journey.
           </h1>
-          <p className="text-lg text-[var(--text-muted)] leading-[1.6]">
+          <p className="text-lg text-muted leading-relaxed">
             Build your trading skills risk-free
             <br />
             with virtual capital. No real money needed.
           </p>
 
           {/* Feature List */}
-          <div className="flex flex-col gap-4">
+          <ul className="flex flex-col gap-4">
             {features.map((feature) => (
-              <div key={feature} className="flex items-center gap-3">
-                <CircleCheck size={20} className="text-[var(--accent-primary)] shrink-0" />
-                <span className="text-[15px] text-[var(--text-primary)]">
+              <li key={feature} className="flex items-center gap-3">
+                <CircleCheck size={18} aria-hidden="true" className="text-muted shrink-0" />
+                <span className="text-base text-ink">
                   {feature}
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
-        {/* Testimonial */}
-        <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-primary)] p-6">
-          <p className="text-base italic text-[var(--text-primary)] leading-[1.5]">
-            &ldquo;Lorem ipsum dolor sit amet, consectetur adipiscing elit.
-            Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.&rdquo;
-          </p>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[var(--border-muted)]" />
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
-                John Doe
-              </span>
-              <span className="text-[13px] text-[var(--text-muted)]">
-                Swing Trader, 3 months on platform
-              </span>
-            </div>
-          </div>
-        </div>
+        {/* Bottom spacer: keeps the headline block centred in the panel */}
+        <div aria-hidden="true" />
       </div>
 
       {/* Right Panel - Signup Form */}
-      <div className="flex flex-col items-center justify-center w-full lg:w-[520px] lg:min-w-[520px] px-8 py-10 lg:px-[80px]">
+      <div className="flex flex-col items-center justify-center-safe w-full lg:w-[520px] lg:min-w-[520px] px-8 py-10 lg:px-[80px]">
         {/* Mobile Logo */}
-        <div className="flex items-center gap-3.5 mb-10 lg:hidden">
-          <img src="/logo.png" alt="Open Papertrade" width={40} height={40} />
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-lg tracking-[4px] text-[var(--text-primary)]">
-              OPEN
-            </span>
-            <span className="font-mono text-lg font-bold tracking-[4px] text-[var(--accent-primary)]">
-              PAPERTRADE
-            </span>
-          </div>
+        <div className="flex items-center gap-2 mb-10 lg:hidden">
+          <img src="/logo.png" alt="" width={28} height={28} className="shrink-0" />
+          <span className="wordmark">
+            OPEN <span className="wordmark-accent">PAPERTRADE</span>
+          </span>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-7 w-full max-w-[360px]">
           {/* Form Header */}
-          <div className="flex flex-col items-center lg:items-start gap-2">
-            <h2 className="font-serif text-[32px] font-medium text-[var(--text-primary)]">
+          <div className="flex flex-col items-center lg:items-start gap-2 text-center lg:text-left">
+            <h2 className="page-title">
               Create an account
             </h2>
-            <p className="text-[15px] text-[var(--text-muted)]">
+            <p className="text-base text-muted">
               Start trading in under 2 minutes
             </p>
           </div>
@@ -292,113 +260,125 @@ export default function SignupPage() {
           <div className="flex flex-col gap-4">
             {/* Name Row */}
             <div className="flex gap-3">
-              <div className="flex flex-col gap-2 flex-1">
-                <label className="text-sm font-medium text-[var(--text-primary)]">
+              <div className="flex-1 min-w-0">
+                <label htmlFor="signup-first-name" className="field-label">
                   First name
                 </label>
                 <input
+                  id="signup-first-name"
                   type="text"
-                  placeholder="John"
+                  placeholder="Your first name"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-3.5 py-3 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  className="field"
                 />
               </div>
-              <div className="flex flex-col gap-2 flex-1">
-                <label className="text-sm font-medium text-[var(--text-primary)]">
+              <div className="flex-1 min-w-0">
+                <label htmlFor="signup-last-name" className="field-label">
                   Last name
                 </label>
                 <input
+                  id="signup-last-name"
                   type="text"
-                  placeholder="Doe"
+                  placeholder="Your last name"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-3.5 py-3 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  className="field"
                 />
               </div>
             </div>
 
             {/* Username */}
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-[var(--text-primary)]">
+            <div>
+              <label htmlFor="signup-username" className="field-label">
                 Username
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] text-[var(--text-dim)]">@</span>
+                <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">@</span>
                 <input
+                  id="signup-username"
                   type="text"
-                  placeholder="john-doe"
+                  placeholder="your-name"
                   value={username}
                   onChange={(e) => handleUsernameChange(e.target.value)}
                   maxLength={30}
-                  className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent pl-8 pr-3.5 py-3 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  aria-invalid={usernameError ? true : undefined}
+                  aria-describedby="signup-username-help"
+                  className="field pl-7"
                 />
               </div>
               {usernameError ? (
-                <span className="text-xs text-[var(--accent-red)]">{usernameError}</span>
+                <p id="signup-username-help" className="field-error">{usernameError}</p>
               ) : username.length >= 3 ? (
-                <span className="text-xs text-[var(--accent-green)]">Username available</span>
+                <p id="signup-username-help" className="field-help text-success">Username available</p>
               ) : (
-                <span className="text-xs text-[var(--text-muted)]">3-30 characters, letters, numbers, and hyphens</span>
+                <p id="signup-username-help" className="field-help">3-30 characters, letters, numbers, and hyphens</p>
               )}
             </div>
 
             {/* Email */}
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-[var(--text-primary)]">
+            <div>
+              <label htmlFor="signup-email" className="field-label">
                 Email
               </label>
               <input
+                id="signup-email"
                 type="email"
-                placeholder="john@example.com"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-3.5 py-3 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                className="field"
               />
             </div>
 
             {/* Password */}
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-[var(--text-primary)]">
+            <div>
+              <label htmlFor="signup-password" className="field-label">
                 Password
               </label>
               <div className="relative">
                 <input
+                  id="signup-password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Create a password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-3.5 py-3 pr-12 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  aria-describedby="signup-password-help"
+                  className="field pr-11"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--text-dim)] hover:text-[var(--text-secondary)] transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="btn btn-ghost btn-icon absolute right-1 top-1/2 -translate-y-1/2"
                 >
-                  {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
+                  {showPassword ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
                 </button>
               </div>
-              <span className="text-xs text-[var(--text-muted)]">
+              <p id="signup-password-help" className="field-help">
                 Must be at least 8 characters
-              </span>
+              </p>
             </div>
 
             {/* Terms Checkbox */}
             <div className="flex items-start gap-2.5">
               <button
                 type="button"
+                role="checkbox"
+                aria-checked={agreedToTerms}
+                aria-label="I agree to the Terms of Service and Privacy Policy"
                 onClick={() => setAgreedToTerms(!agreedToTerms)}
-                className={`w-5 h-5 rounded shrink-0 mt-0.5 border transition-colors ${
+                className={`relative w-5 h-5 rounded-sm shrink-0 mt-px border flex items-center justify-center transition-colors after:absolute after:-inset-2 ${
                   agreedToTerms
-                    ? "bg-[var(--accent-primary)] border-[var(--accent-primary)]"
-                    : "border-[var(--border-muted)]"
-                } flex items-center justify-center`}
+                    ? "bg-accent border-accent text-accent-ink"
+                    : "bg-paper border-field hover:border-ink-2"
+                }`}
               >
                 {agreedToTerms && (
-                  <svg viewBox="0 0 12 12" fill="none" className="w-3 h-3">
+                  <svg viewBox="0 0 12 12" fill="none" aria-hidden="true" className="w-3 h-3">
                     <path
                       d="M2 6L5 9L10 3"
-                      stroke="white"
+                      stroke="currentColor"
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -406,13 +386,13 @@ export default function SignupPage() {
                   </svg>
                 )}
               </button>
-              <span className="text-[13px] text-[var(--text-secondary)] leading-[1.4]">
+              <span className="text-sm text-ink-2 leading-snug">
                 I agree to the{" "}
-                <button type="button" className="text-[var(--accent-primary)] hover:opacity-80 transition-opacity">
+                <button type="button" className="inline-flex items-center min-h-8 -my-2 align-baseline font-medium text-ink hover:underline focus-visible:underline underline-offset-4 rounded-sm">
                   Terms of Service
                 </button>{" "}
                 and{" "}
-                <button type="button" className="text-[var(--accent-primary)] hover:opacity-80 transition-opacity">
+                <button type="button" className="inline-flex items-center min-h-8 -my-2 align-baseline font-medium text-ink hover:underline focus-visible:underline underline-offset-4 rounded-sm">
                   Privacy Policy
                 </button>
               </span>
@@ -421,7 +401,7 @@ export default function SignupPage() {
 
           {/* Error Message */}
           {error && (
-            <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
+            <div role="alert" className="notice notice-error">
               {error}
             </div>
           )}
@@ -430,20 +410,17 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={isLoading || !agreedToTerms}
-            className="w-full rounded-lg bg-[var(--accent-primary)] py-4 text-base font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn btn-primary btn-block"
           >
-            {isLoading ? "Creating account..." : "Create account"}
+            {isLoading ? "Creating account…" : "Create account"}
           </button>
 
           {/* Login Prompt */}
-          <div className="flex items-center justify-center gap-1.5">
-            <span className="text-sm text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm">
+            <span className="text-muted">
               Already have an account?
             </span>
-            <Link
-              href="/login"
-              className="text-sm font-semibold text-[var(--accent-primary)] hover:opacity-80 transition-opacity"
-            >
+            <Link href="/login" className="font-medium text-ink-2 hover:text-ink hover:underline focus-visible:underline underline-offset-4 rounded-sm">
               Log in
             </Link>
           </div>
