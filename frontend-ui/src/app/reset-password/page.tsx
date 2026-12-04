@@ -20,28 +20,26 @@ function ResetPasswordContent() {
 
   if (!token) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-primary)]">
-        <div className="flex flex-col items-center gap-6 max-w-[400px] text-center px-8">
+      <div className="flex min-h-full w-full items-center-safe justify-center bg-paper">
+        <div className="flex flex-col items-center gap-6 max-w-[400px] text-center px-8 py-10">
           <Logo />
-          <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center">
-            <CircleX size={36} className="text-red-500" />
-          </div>
-          <h2 className="font-serif text-[28px] font-medium text-[var(--text-primary)]">
+          <CircleX size={28} aria-hidden="true" className="text-error" />
+          <h1 className="page-title">
             Invalid reset link
-          </h2>
-          <p className="text-[15px] text-[var(--text-muted)]">
+          </h1>
+          <p className="text-base text-muted">
             This password reset link is missing a token. Please request a new one.
           </p>
-          <div className="flex gap-4 mt-4">
+          <div className="flex flex-wrap justify-center gap-3 mt-4">
             <Link
               href="/forgot-password"
-              className="rounded-lg border border-[var(--border-muted)] px-6 py-3 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-colors"
+              className="btn btn-secondary"
             >
               Request new link
             </Link>
             <Link
               href="/login"
-              className="rounded-lg bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+              className="btn btn-primary"
             >
               Log in
             </Link>
@@ -53,21 +51,19 @@ function ResetPasswordContent() {
 
   if (success) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-primary)]">
-        <div className="flex flex-col items-center gap-6 max-w-[400px] text-center px-8">
+      <div className="flex min-h-full w-full items-center-safe justify-center bg-paper">
+        <div className="flex flex-col items-center gap-6 max-w-[400px] text-center px-8 py-10">
           <Logo />
-          <div className="w-16 h-16 rounded-full bg-green-500/10 flex items-center justify-center">
-            <CircleCheck size={36} className="text-green-500" />
-          </div>
-          <h2 className="font-serif text-[28px] font-medium text-[var(--text-primary)]">
+          <CircleCheck size={28} aria-hidden="true" className="text-success" />
+          <h1 className="page-title">
             Password reset!
-          </h2>
-          <p className="text-[15px] text-[var(--text-muted)]">
+          </h1>
+          <p className="text-base text-muted">
             Your password has been updated successfully. You can now log in with your new password.
           </p>
           <Link
             href="/login"
-            className="rounded-lg bg-[var(--accent-primary)] px-8 py-4 text-base font-semibold text-white hover:opacity-90 transition-opacity mt-2"
+            className="btn btn-primary min-w-40 mt-2"
           >
             Log in
           </Link>
@@ -102,64 +98,67 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-primary)]">
-      <div className="flex flex-col items-center gap-6 w-full max-w-[400px] px-8">
+    <div className="flex min-h-full w-full items-center-safe justify-center bg-paper">
+      <div className="flex flex-col items-center gap-6 w-full max-w-[400px] px-8 py-10">
         <Logo />
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-6 w-full">
           <div className="flex flex-col items-center gap-2 text-center">
-            <h2 className="font-serif text-[28px] font-medium text-[var(--text-primary)]">
+            <h1 className="page-title">
               Set new password
-            </h2>
-            <p className="text-[15px] text-[var(--text-muted)]">
+            </h1>
+            <p className="text-base text-muted">
               Enter your new password below.
             </p>
           </div>
 
           <div className="flex flex-col gap-5">
             {/* New Password */}
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-[var(--text-primary)]">
+            <div>
+              <label htmlFor="reset-password" className="field-label">
                 New Password
               </label>
               <div className="relative">
                 <input
+                  id="reset-password"
                   type={showPassword ? "text" : "password"}
                   placeholder="At least 8 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   autoFocus
-                  className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-4 py-3.5 pr-12 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  className="field pr-11"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-dim)] hover:text-[var(--text-secondary)] transition-colors"
+                  aria-label={showPassword ? "Hide passwords" : "Show passwords"}
+                  className="btn btn-ghost btn-icon absolute right-1 top-1/2 -translate-y-1/2"
                 >
-                  {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
+                  {showPassword ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
                 </button>
               </div>
             </div>
 
             {/* Confirm Password */}
-            <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium text-[var(--text-primary)]">
+            <div>
+              <label htmlFor="reset-password-confirm" className="field-label">
                 Confirm Password
               </label>
               <input
+                id="reset-password-confirm"
                 type={showPassword ? "text" : "password"}
                 placeholder="Re-enter your password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="w-full rounded-lg border border-[var(--border-muted)] bg-transparent px-4 py-3.5 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-dim)] outline-none focus:border-[var(--accent-primary)] transition-colors"
+                className="field"
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-lg bg-red-500/10 border border-red-500/20 px-4 py-3 text-sm text-red-400">
+            <div role="alert" className="notice notice-error">
               {error}
             </div>
           )}
@@ -167,14 +166,14 @@ function ResetPasswordContent() {
           <button
             type="submit"
             disabled={isLoading || !password || !confirmPassword}
-            className="w-full rounded-lg bg-[var(--accent-primary)] py-4 text-base font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn btn-primary btn-block"
           >
-            {isLoading ? "Resetting..." : "Reset password"}
+            {isLoading ? "Resetting…" : "Reset password"}
           </button>
 
           <Link
             href="/login"
-            className="text-sm text-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+            className="self-center text-sm font-medium text-ink-2 hover:text-ink hover:underline focus-visible:underline underline-offset-4 rounded-sm"
           >
             Back to login
           </Link>
@@ -186,16 +185,11 @@ function ResetPasswordContent() {
 
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-3.5 hover:opacity-80 transition-opacity mb-4">
-      <img src="/logo.png" alt="Open Papertrade" width={40} height={40} />
-      <div className="flex items-center gap-1.5">
-        <span className="font-mono text-lg tracking-[4px] text-[var(--text-primary)]">
-          OPEN
-        </span>
-        <span className="font-mono text-lg font-bold tracking-[4px] text-[var(--accent-primary)]">
-          PAPERTRADE
-        </span>
-      </div>
+    <Link href="/" aria-label="Open Papertrade, home" className="flex items-center gap-2 rounded-sm mb-4">
+      <img src="/logo.png" alt="" width={28} height={28} className="shrink-0" />
+      <span className="wordmark">
+        OPEN <span className="wordmark-accent">PAPERTRADE</span>
+      </span>
     </Link>
   );
 }
@@ -204,8 +198,8 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-full w-full items-center justify-center bg-[var(--bg-primary)]">
-          <Loader2 size={48} className="text-[var(--accent-primary)] animate-spin" />
+        <div className="flex h-full w-full items-center justify-center bg-paper" role="status" aria-label="Loading">
+          <Loader2 size={32} aria-hidden="true" className="text-accent animate-spin motion-reduce:animate-none" />
         </div>
       }
     >
