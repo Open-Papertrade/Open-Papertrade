@@ -1,3 +1,9 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: restyle
+ * paper: oklch(16.5% 0.006 60) · accent: oklch(68.4% 0.211 40.6) · display: Archivo (wdth 112.5) · body: Archivo
+ * nav: kept (the sidebar, a disclosure menu under 60rem) · signature: kept (the order ticket beside the chart) · states: loading, empty, error, full where the screens have them
+ * axes: dark/grotesk-sans/warm · posture: restrained · modes: dark+light · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R5 V4 · weakest: S, a restyle keeps every layout, so the figures carry it: tabular Archivo, signed colour, hairline panels in place of glow and gradient */
+
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
