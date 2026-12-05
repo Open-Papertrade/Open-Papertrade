@@ -29,3 +29,16 @@ The dev server runs on http://localhost:3000. Unless `NEXT_PUBLIC_API_URL` is se
 | `src/lib/` | The API client (`api.ts`), indicator and chart-pattern maths, and the backtesting services |
 | `src/config/app.ts` | App-wide settings such as the name and tagline |
 | `src/types/` | Shared TypeScript types |
+
+## Design tokens and themes
+
+Every colour, face, size, radius and duration is a token in [`src/app/tokens.css`](src/app/tokens.css). Tailwind reads its `@theme` block, so each token is also a utility class: `bg-paper-2`, `text-muted`, `border-rule`, `text-up`. Dark is the default. The `.light` block gives the same colour roles their light values, and `PortfolioContext` switches to it by adding the `light` class to `<html>` when the theme setting is Light, or Auto with a light system theme.
+
+| File | What it holds |
+|---|---|
+| `src/app/tokens.css` | The tokens, with light values for the colours |
+| `src/app/base.css` | Element defaults (type, focus rings, links, reduced motion) and a few utilities |
+| `src/app/globals.css` | Loads both files, maps the older colour variables onto the tokens and defines the shared components: the app shell, panels, buttons, fields, tags, tables, states and popovers |
+| `src/lib/theme.ts` | The tokens for canvas code, which cannot read CSS variables |
+
+Canvas charts (lightweight-charts and the chart's drawing layers) take their colours from `src/lib/theme.ts`. `color("accent")` returns any colour token as an `rgb()` string, `chartColors()` returns the set a chart needs, and `onThemeChange()` (a callback) or `useChartColors()` (a hook) lets a chart redraw when the theme changes. To add a colour, give it a token in `tokens.css` with a light value as well, rather than writing it into a component.
