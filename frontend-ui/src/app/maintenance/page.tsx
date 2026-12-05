@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Wrench, Github, Twitter, Mail, MessageCircle } from "lucide-react";
-import { APP_CONFIG } from "@/config/app";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -37,32 +36,25 @@ export default function MaintenancePage() {
     links.email || links.github || links.twitter || links.discord;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-primary)] px-6">
+    <div className="flex min-h-screen items-center justify-center bg-paper px-6">
       <div className="flex flex-col items-center gap-8 text-center max-w-md">
         {/* Logo */}
-        <div className="flex items-center gap-3.5">
-          <img src="/logo.png" alt={APP_CONFIG.name} width={40} height={40} />
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-lg tracking-[4px] text-[var(--text-primary)]">
-              OPEN
-            </span>
-            <span className="font-mono text-lg font-bold tracking-[4px] text-[var(--accent-primary)]">
-              PAPERTRADE
-            </span>
-          </div>
+        <div className="flex items-center gap-2">
+          <img src="/logo.png" alt="" width={28} height={28} className="shrink-0" />
+          <span className="wordmark">
+            OPEN <span className="wordmark-accent">PAPERTRADE</span>
+          </span>
         </div>
 
         {/* Icon */}
-        <div className="flex items-center justify-center w-20 h-20 rounded-2xl bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/20">
-          <Wrench size={36} className="text-[var(--accent-primary)]" />
-        </div>
+        <Wrench size={28} aria-hidden="true" className="text-muted" />
 
         {/* Heading */}
         <div className="flex flex-col gap-3">
-          <h1 className="font-serif text-[40px] font-medium text-[var(--text-primary)]">
+          <h1 className="page-title text-3xl">
             Under Maintenance
           </h1>
-          <p className="text-base text-[var(--text-muted)] leading-relaxed">
+          <p className="text-base text-muted leading-relaxed">
             {message}
           </p>
         </div>
@@ -70,17 +62,18 @@ export default function MaintenancePage() {
         {/* Contact / Social Links */}
         {hasLinks && (
           <div className="flex flex-col items-center gap-4">
-            <p className="text-sm text-[var(--text-dim)]">Stay in touch</p>
-            <div className="flex items-center gap-3">
+            <p className="text-sm text-muted">Stay in touch</p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
               {links.github && (
                 <a
                   href={links.github}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center w-11 h-11 rounded-xl border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+                  className="btn btn-secondary btn-icon w-10 min-h-10 text-ink-2 hover:text-ink focus-visible:text-ink"
                   title="GitHub"
+                  aria-label="GitHub"
                 >
-                  <Github size={20} />
+                  <Github size={18} aria-hidden="true" />
                 </a>
               )}
               {links.twitter && (
@@ -88,10 +81,11 @@ export default function MaintenancePage() {
                   href={links.twitter}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center w-11 h-11 rounded-xl border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+                  className="btn btn-secondary btn-icon w-10 min-h-10 text-ink-2 hover:text-ink focus-visible:text-ink"
                   title="Twitter / X"
+                  aria-label="Twitter / X"
                 >
-                  <Twitter size={20} />
+                  <Twitter size={18} aria-hidden="true" />
                 </a>
               )}
               {links.discord && (
@@ -99,19 +93,21 @@ export default function MaintenancePage() {
                   href={links.discord}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center w-11 h-11 rounded-xl border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+                  className="btn btn-secondary btn-icon w-10 min-h-10 text-ink-2 hover:text-ink focus-visible:text-ink"
                   title="Discord"
+                  aria-label="Discord"
                 >
-                  <MessageCircle size={20} />
+                  <MessageCircle size={18} aria-hidden="true" />
                 </a>
               )}
               {links.email && (
                 <a
                   href={`mailto:${links.email}`}
-                  className="flex items-center justify-center w-11 h-11 rounded-xl border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+                  className="btn btn-secondary btn-icon w-10 min-h-10 text-ink-2 hover:text-ink focus-visible:text-ink"
                   title={links.email}
+                  aria-label={`Email ${links.email}`}
                 >
-                  <Mail size={20} />
+                  <Mail size={18} aria-hidden="true" />
                 </a>
               )}
             </div>
