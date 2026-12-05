@@ -4,6 +4,16 @@
  * axes: dark/grotesk-sans/warm · posture: restrained · modes: dark+light · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R5 V4 · weakest: S, a restyle keeps every layout, so the figures carry it: tabular Archivo, signed colour, hairline panels in place of glow and gradient */
 
+/* Hallmark · dismissed 49 · each flagged label is the two branches of one ternary (Running backtest… or Run Backtest; Copied to clipboard! or Copy image to clipboard), never shown together, on a nowrap .btn */
+/* Hallmark · answered F24 · popovers float over dense tables with no scrim behind them; the hairline holds the edge on the dark ground, the shadow lifts it on the light one */
+/* Hallmark · dismissed F25 · the markets and portfolio tables scroll sideways inside their panels on a phone with the first column pinned (sticky under 40rem), the fix this warning names; its off-screen count cannot see a pin */
+
+/* Hallmark · dropped {`/trader/${friend.username}`} · the friend rows still link each name to its trader page, through the renderName helper they now share with the request rows (item.username) */
+/* Hallmark · dropped onMouseEnter={(e) => { e.currentTarget.style, onMouseLeave={(e) => { e.currentTarget.style · the toast close buttons are .btn-ghost now, and its :hover rule does the colour swap these inline style handlers did */
+/* Hallmark · reworded "What you're doing well" to "What you’re doing well" · 54, the head was set in capitals; F2 gave it a typographic apostrophe */
+/* Hallmark · reworded "Trader Milestones" to "Achievements" · 54, the [ACHIEVEMENTS] eyebrow above it folded into the head */
+/* Hallmark · dropped 2years, 3months · these figures sat in the placeholder testimonials on login and signup (Jane Doe and John Doe), cut under Floor 8: never an invented testimonial */
+
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
