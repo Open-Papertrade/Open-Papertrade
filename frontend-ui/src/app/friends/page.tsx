@@ -5,9 +5,7 @@ import Link from "next/link";
 import {
   Users,
   UserCheck,
-  UserPlus,
   X,
-  Clock,
   Loader2,
   TrendingUp,
   BarChart3,
@@ -20,18 +18,11 @@ import { userAPI, API_HOST, type FriendInfo } from "@/lib/api";
 import { usePortfolio } from "@/context/PortfolioContext";
 import { formatCurrency, CURRENCY_SYMBOLS } from "@/lib/utils";
 
-function getRankColor(rank: string): string {
-  const colors: Record<string, string> = {
-    "Retail Trader": "#6B7280",
-    "Day Trader": "#3B82F6",
-    "Swing Trader": "#22C55E",
-    "Floor Trader": "#A855F7",
-    "Fund Manager": "#F59E0B",
-    "Market Maker": "#EF4444",
-    "Wall Street Legend": "#FFD700",
-  };
-  return colors[rank] || "#6B7280";
-}
+// One row per person: avatar and name hold the first line; on a phone the rank, stats and
+// actions wrap underneath instead of pushing the row sideways.
+const ROW = "list-row flex-wrap gap-x-4 gap-y-2 px-5 py-3.5";
+const NAME_LINK =
+  "inline-block max-w-full truncate align-top text-sm font-medium text-ink rounded-sm hover:underline focus-visible:underline underline-offset-4";
 
 export default function FriendsPage() {
   const [friends, setFriends] = useState<FriendInfo[]>([]);
@@ -117,7 +108,7 @@ export default function FriendsPage() {
       const t = result.transfer;
       const senderSym = CURRENCY_SYMBOLS[t.senderCurrency] || t.senderCurrency;
       const recipientSym = CURRENCY_SYMBOLS[t.recipientCurrency] || t.recipientCurrency;
-      setTransferSuccess(`Sent ${senderSym}${t.senderDisplayAmount.toFixed(2)} → ${transferTarget.name} received ${recipientSym}${t.recipientDisplayAmount.toFixed(2)}`);
+      setTransferSuccess(`Sent ${senderSym}${t.senderDisplayAmount.toFixed(2)}. ${transferTarget.name} received ${recipientSym}${t.recipientDisplayAmount.toFixed(2)}`);
       setTransferAmount("");
       refreshUserData();
       setTimeout(() => {
@@ -136,26 +127,39 @@ export default function FriendsPage() {
       <img
         src={item.avatarUrl.startsWith("http") ? item.avatarUrl : `${API_HOST}${item.avatarUrl}`}
         alt={item.name}
-        className="w-10 h-10 rounded-full object-cover"
+        className="w-10 h-10 rounded-full object-cover shrink-0"
       />
     ) : (
-      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] flex items-center justify-center">
-        <span className="text-xs font-semibold text-white">{item.initials}</span>
-      </div>
+      <span className="avatar w-10 h-10" aria-hidden="true">{item.initials}</span>
     );
 
+  const renderName = (item: FriendInfo) => (
+    <div className="flex-1 min-w-[10rem]">
+      <Link href={`/trader/${item.username}`} className={NAME_LINK}>
+        {item.name}
+      </Link>
+      <p className="text-xs text-muted truncate">@{item.username}</p>
+    </div>
+  );
+
+  const renderRank = (item: FriendInfo) => (
+    <span className="tag tabular-nums">
+      Lv.{item.level} {item.rank}
+    </span>
+  );
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Friends"
           subtitle="Manage your friends and compete together"
         />
 
         {isLoading && (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
+          <div className="flex items-center justify-center py-16" role="status" aria-label="Loading friends">
+            <Loader2 aria-hidden="true" className="w-6 h-6 animate-spin motion-reduce:animate-none text-accent" />
           </div>
         )}
 
@@ -163,271 +167,215 @@ export default function FriendsPage() {
           <>
             {/* Pending Incoming */}
             {pendingIncoming.length > 0 && (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-                <div className="flex items-center gap-3 px-6 py-4 border-b border-[var(--border-primary)]">
-                  <UserPlus size={16} className="text-[var(--accent-green)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              <section className="panel" aria-labelledby="friends-incoming">
+                <div className="panel-head justify-start gap-2 px-5">
+                  <h2 id="friends-incoming" className="panel-title">
                     Friend Requests
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--accent-green)]/10 text-[10px] font-bold text-[var(--accent-green)]">
-                    {pendingIncoming.length}
-                  </span>
+                  <span className="tag tabular-nums">{pendingIncoming.length}</span>
                 </div>
                 {pendingIncoming.map((item) => (
-                  <div
-                    key={item.friendshipId}
-                    className="flex items-center gap-4 px-6 py-4 border-b border-[var(--border-primary)] last:border-b-0"
-                  >
+                  <div key={item.friendshipId} className={ROW}>
                     {renderAvatar(item)}
-                    <div className="flex-1 min-w-0">
-                      <Link
-                        href={`/trader/${item.username}`}
-                        className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors"
-                      >
-                        {item.name}
-                      </Link>
-                      <p className="text-[11px] text-[var(--text-muted)]">@{item.username}</p>
-                    </div>
-                    <span
-                      className="px-2 py-0.5 rounded-md text-[10px] font-bold"
-                      style={{
-                        color: getRankColor(item.rank),
-                        backgroundColor: `${getRankColor(item.rank)}15`,
-                      }}
-                    >
-                      Lv.{item.level} {item.rank}
-                    </span>
+                    {renderName(item)}
+                    {renderRank(item)}
                     <div className="flex items-center gap-2">
                       <button
+                        type="button"
                         onClick={() => handleAccept(item.friendshipId)}
                         disabled={actionLoading === item.friendshipId}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-green)] text-white text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                        className="btn btn-secondary btn-sm"
                       >
-                        <UserCheck size={14} />
+                        <UserCheck size={14} aria-hidden="true" />
                         Accept
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleReject(item.friendshipId)}
                         disabled={actionLoading === item.friendshipId}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)] text-[var(--text-muted)] text-xs hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors disabled:opacity-50"
+                        aria-label={`Decline friend request from ${item.name}`}
+                        className="btn btn-ghost btn-icon hover:text-down"
                       >
-                        <X size={14} />
+                        <X size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
                 ))}
-              </div>
+              </section>
             )}
 
             {/* Pending Outgoing */}
             {pendingOutgoing.length > 0 && (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-                <div className="flex items-center gap-3 px-6 py-4 border-b border-[var(--border-primary)]">
-                  <Clock size={16} className="text-[var(--text-muted)]" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              <section className="panel" aria-labelledby="friends-outgoing">
+                <div className="panel-head justify-start gap-2 px-5">
+                  <h2 id="friends-outgoing" className="panel-title">
                     Sent Requests
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card-inner)] text-[10px] font-bold text-[var(--text-muted)]">
-                    {pendingOutgoing.length}
-                  </span>
+                  <span className="tag tabular-nums">{pendingOutgoing.length}</span>
                 </div>
                 {pendingOutgoing.map((item) => (
-                  <div
-                    key={item.friendshipId}
-                    className="flex items-center gap-4 px-6 py-4 border-b border-[var(--border-primary)] last:border-b-0"
-                  >
+                  <div key={item.friendshipId} className={ROW}>
                     {renderAvatar(item)}
-                    <div className="flex-1 min-w-0">
-                      <Link
-                        href={`/trader/${item.username}`}
-                        className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors"
-                      >
-                        {item.name}
-                      </Link>
-                      <p className="text-[11px] text-[var(--text-muted)]">@{item.username}</p>
-                    </div>
-                    <span
-                      className="px-2 py-0.5 rounded-md text-[10px] font-bold"
-                      style={{
-                        color: getRankColor(item.rank),
-                        backgroundColor: `${getRankColor(item.rank)}15`,
-                      }}
-                    >
-                      Lv.{item.level} {item.rank}
-                    </span>
+                    {renderName(item)}
+                    {renderRank(item)}
                     <button
+                      type="button"
                       onClick={() => handleCancel(item.friendshipId)}
                       disabled={actionLoading === item.friendshipId}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)] text-[var(--text-muted)] text-xs hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors disabled:opacity-50"
+                      className="btn btn-ghost btn-sm hover:text-down"
                     >
                       Cancel
                     </button>
                   </div>
                 ))}
-              </div>
+              </section>
             )}
 
             {/* Friends List */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-              <div className="flex items-center gap-3 px-6 py-4 border-b border-[var(--border-primary)]">
-                <Users size={16} className="text-[var(--accent-primary)]" />
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <section className="panel" aria-labelledby="friends-list">
+              <div className="panel-head justify-start gap-2 px-5">
+                <h2 id="friends-list" className="panel-title">
                   Friends
                 </h2>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary)]/10 text-[10px] font-bold text-[var(--accent-primary)]">
-                  {friends.length}
-                </span>
+                <span className="tag tabular-nums">{friends.length}</span>
               </div>
 
               {friends.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 gap-3">
-                  <Users size={40} className="text-[var(--text-dim)]" />
-                  <p className="text-sm text-[var(--text-muted)]">No friends yet.</p>
+                <div className="empty">
+                  <Users size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="empty-title">No friends yet.</span>
                   <Link
                     href="/leaderboard"
-                    className="text-xs text-[var(--accent-primary)] hover:underline"
+                    className="text-sm font-medium text-accent rounded-sm hover:underline focus-visible:underline underline-offset-4"
                   >
                     Visit the leaderboard to find traders!
                   </Link>
                 </div>
               ) : (
                 friends.map((friend) => (
-                  <div
-                    key={friend.friendshipId}
-                    className="flex items-center gap-4 px-6 py-4 border-b border-[var(--border-primary)] last:border-b-0 hover:bg-[var(--bg-muted)] transition-colors"
-                  >
+                  <div key={friend.friendshipId} className={ROW}>
                     {renderAvatar(friend)}
-                    <div className="flex-1 min-w-0">
-                      <Link
-                        href={`/trader/${friend.username}`}
-                        className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors"
-                      >
-                        {friend.name}
-                      </Link>
-                      <p className="text-[11px] text-[var(--text-muted)]">@{friend.username}</p>
-                    </div>
-                    <span
-                      className="px-2 py-0.5 rounded-md text-[10px] font-bold"
-                      style={{
-                        color: getRankColor(friend.rank),
-                        backgroundColor: `${getRankColor(friend.rank)}15`,
-                      }}
-                    >
-                      Lv.{friend.level} {friend.rank}
-                    </span>
+                    {renderName(friend)}
+                    {renderRank(friend)}
 
                     {/* Stats */}
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center gap-1.5" title="Portfolio Return">
-                        <TrendingUp size={13} className="text-[var(--text-dim)]" />
-                        <span className={`font-mono text-xs font-medium ${
-                          (friend.portfolioReturn ?? 0) >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
-                        }`}>
+                    <div className="flex items-center gap-4 text-xs tabular-nums">
+                      <span className="flex items-center gap-1.5" title="Portfolio Return">
+                        <TrendingUp size={13} aria-hidden="true" className="text-muted" />
+                        <span className={`font-medium ${(friend.portfolioReturn ?? 0) >= 0 ? "up" : "down"}`}>
                           {(friend.portfolioReturn ?? 0) >= 0 ? "+" : ""}{friend.portfolioReturn ?? 0}%
                         </span>
-                      </div>
-                      <div className="flex items-center gap-1.5" title="Total Trades">
-                        <BarChart3 size={13} className="text-[var(--text-dim)]" />
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
-                          {friend.totalTrades ?? 0}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5" title="Win Rate">
-                        <Target size={13} className="text-[var(--text-dim)]" />
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
-                          {friend.winRate ?? 0}%
-                        </span>
-                      </div>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-ink-2" title="Total Trades">
+                        <BarChart3 size={13} aria-hidden="true" className="text-muted" />
+                        {friend.totalTrades ?? 0}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-ink-2" title="Win Rate">
+                        <Target size={13} aria-hidden="true" className="text-muted" />
+                        {friend.winRate ?? 0}%
+                      </span>
                     </div>
 
-                    <button
-                      onClick={() => {
-                        setTransferTarget(friend);
-                        setTransferAmount("");
-                        setTransferError(null);
-                        setTransferSuccess(null);
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/30 text-[var(--accent-primary)] text-xs font-medium hover:bg-[var(--accent-primary)]/20 transition-colors"
-                    >
-                      <Send size={13} />
-                      Send Funds
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransferTarget(friend);
+                          setTransferAmount("");
+                          setTransferError(null);
+                          setTransferSuccess(null);
+                        }}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <Send size={13} aria-hidden="true" />
+                        Send Funds
+                      </button>
 
-                    <button
-                      onClick={() => handleRemove(friend.friendshipId)}
-                      disabled={actionLoading === friend.friendshipId}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)] text-[var(--text-muted)] text-xs hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors disabled:opacity-50"
-                    >
-                      Remove
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemove(friend.friendshipId)}
+                        disabled={actionLoading === friend.friendshipId}
+                        className="btn btn-ghost btn-sm hover:text-down"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
-            </div>
+            </section>
           </>
         )}
       </main>
 
       {/* Transfer Modal */}
       {transferTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60" onClick={() => !transferLoading && setTransferTarget(null)} />
-          <div className="relative bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] w-full max-w-sm mx-4 shadow-2xl">
-            <div className="flex items-center justify-between p-5 border-b border-[var(--border-primary)]">
-              <h3 className="text-lg font-semibold text-[var(--text-primary)]">Send Funds</h3>
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center">
+          <div className="absolute inset-0 scrim" onClick={() => !transferLoading && setTransferTarget(null)} />
+          {/* The hairline holds the edge over the scrim; no shadow here. */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transfer-title"
+            className="relative w-full max-w-sm mx-4 bg-paper-2 border border-rule-2 rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 pl-5 pr-3 py-3 border-b border-rule">
+              <h3 id="transfer-title" className="text-lg font-semibold text-ink">Send Funds</h3>
               <button
+                type="button"
                 onClick={() => !transferLoading && setTransferTarget(null)}
-                className="p-1 rounded-lg hover:bg-[var(--bg-muted)] transition-colors"
+                aria-label="Close"
+                className="btn btn-ghost btn-icon"
               >
-                <X size={20} className="text-[var(--text-muted)]" />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
             <div className="p-5 flex flex-col gap-4">
               {transferSuccess ? (
-                <div className="flex flex-col items-center gap-3 py-4">
-                  <div className="w-12 h-12 rounded-full bg-[var(--accent-green)]/10 flex items-center justify-center">
-                    <Send size={20} className="text-[var(--accent-green)]" />
-                  </div>
-                  <p className="text-sm font-medium text-[var(--accent-green)]">{transferSuccess}</p>
+                <div className="notice notice-success" role="status">
+                  <Send size={16} aria-hidden="true" className="text-success shrink-0 mt-0.5" />
+                  <p className="font-medium tabular-nums">{transferSuccess}</p>
                 </div>
               ) : (
                 <>
-                  <p className="text-sm text-[var(--text-muted)]">
-                    Send funds to <span className="font-medium text-[var(--text-primary)]">{transferTarget.name}</span> (@{transferTarget.username})
+                  <p className="text-sm text-muted">
+                    Send funds to <span className="font-medium text-ink">{transferTarget.name}</span> (@{transferTarget.username})
                   </p>
 
-                  <div className="p-3 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-primary)]">
-                    <span className="text-xs text-[var(--text-muted)]">Your Balance</span>
-                    <div className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                  <div className="well p-3 flex flex-col gap-1">
+                    <span className="label">Your Balance</span>
+                    <span className="tabular-nums text-lg font-semibold text-ink">
                       {formatCurrency(buyingPower, false, { convertFromUSD: false })}
-                    </div>
+                    </span>
                   </div>
 
                   <div>
-                    <label className="text-xs font-medium text-[var(--text-muted)] mb-1.5 block">Amount</label>
+                    <label htmlFor="transfer-amount" className="field-label">Amount</label>
                     <input
+                      id="transfer-amount"
                       type="number"
                       value={transferAmount}
                       onChange={(e) => { setTransferAmount(e.target.value); setTransferError(null); }}
                       placeholder="0.00"
                       autoFocus
-                      className="w-full px-3 py-2.5 rounded-lg bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-sm font-mono text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                      className="field tabular-nums"
                     />
                   </div>
 
                   {transferError && (
-                    <div className="px-3 py-2 rounded-lg bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/30 text-xs text-[var(--accent-red)]">
+                    <div className="notice notice-error" role="alert">
                       {transferError}
                     </div>
                   )}
 
                   <button
+                    type="button"
                     onClick={handleTransfer}
                     disabled={transferLoading || !transferAmount}
-                    className="w-full py-2.5 rounded-lg bg-[var(--accent-primary)] text-sm font-medium text-white hover:bg-[var(--accent-secondary)] transition-colors disabled:opacity-50"
+                    className="btn btn-primary btn-block"
                   >
                     {transferLoading ? (
-                      <Loader2 size={16} className="animate-spin mx-auto" />
+                      <Loader2 size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
                     ) : (
                       "Send Funds"
                     )}

@@ -14,12 +14,13 @@ interface Props {
   grade: string;
 }
 
+// One shape, one colour: the user's scores in the accent, the grid in rule, labels in muted.
 const LABELS = [
-  { key: "riskManagement", label: "Risk Mgmt", color: "#FF5C00" },
-  { key: "timing", label: "Timing", color: "#22C55E" },
-  { key: "discipline", label: "Discipline", color: "#3B82F6" },
-  { key: "diversification", label: "Diversity", color: "#A855F7" },
-  { key: "performance", label: "Performance", color: "#EAB308" },
+  { key: "riskManagement", label: "Risk Mgmt" },
+  { key: "timing", label: "Timing" },
+  { key: "discipline", label: "Discipline" },
+  { key: "diversification", label: "Diversity" },
+  { key: "performance", label: "Performance" },
 ];
 
 export default function ScoreRadar({ scores, overall, grade }: Props) {
@@ -46,10 +47,19 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
   // Grid rings
   const rings = [20, 40, 60, 80, 100];
 
+  const summary = LABELS.map((l) => `${l.label} ${(scores as any)[l.key]?.score ?? 0}`).join(", ");
+
   return (
     <div className="flex flex-col items-center gap-4">
-      {/* Radar Chart */}
-      <svg width={280} height={270} viewBox="0 0 280 270">
+      {/* Radar Chart: labels run past the left and right of the box into the panel's padding */}
+      <svg
+        width={280}
+        height={270}
+        viewBox="0 0 280 270"
+        role="img"
+        aria-label={`Trading score radar: grade ${grade}, ${overall} out of 100. ${summary}.`}
+        className="max-w-full h-auto overflow-visible"
+      >
         {/* Grid rings */}
         {rings.map((r) => (
           <polygon
@@ -59,9 +69,8 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
               return `${p.x},${p.y}`;
             }).join(" ")}
             fill="none"
-            stroke="var(--border-primary)"
-            strokeWidth={0.5}
-            opacity={0.5}
+            className="stroke-rule"
+            strokeWidth={1}
           />
         ))}
 
@@ -75,9 +84,8 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
               y1={cy}
               x2={p.x}
               y2={p.y}
-              stroke="var(--border-primary)"
-              strokeWidth={0.5}
-              opacity={0.3}
+              className="stroke-rule"
+              strokeWidth={1}
             />
           );
         })}
@@ -85,9 +93,9 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
         {/* Score polygon */}
         <polygon
           points={polygonPath.replace(/[MLZ]/g, (m) => (m === "Z" ? "" : "")).trim().replace(/L/g, " ")}
-          fill="rgba(255, 92, 0, 0.15)"
-          stroke="#FF5C00"
+          className="fill-accent/15 stroke-accent"
           strokeWidth={2}
+          strokeLinejoin="round"
         />
 
         {/* Score dots */}
@@ -96,9 +104,8 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
             key={i}
             cx={p.x}
             cy={p.y}
-            r={4}
-            fill={LABELS[i].color}
-            stroke="var(--bg-card)"
+            r={3.5}
+            className="fill-accent stroke-paper-2"
             strokeWidth={2}
           />
         ))}
@@ -114,18 +121,16 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
                 y={p.y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="text-[10px] font-medium"
-                fill="var(--text-muted)"
+                className="fill-muted text-xs font-medium"
               >
                 {l.label}
               </text>
               <text
                 x={p.x}
-                y={p.y + 13}
+                y={p.y + 14}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="text-[10px] font-mono font-bold"
-                fill={l.color}
+                className="fill-ink text-xs font-semibold tabular-nums"
               >
                 {val}
               </text>
@@ -139,51 +144,46 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
           y={cy - 8}
           textAnchor="middle"
           dominantBaseline="central"
-          className="text-[28px] font-mono font-bold"
-          fill="var(--accent-primary)"
+          className="fill-ink text-lg font-semibold"
         >
           {grade}
         </text>
         <text
           x={cx}
-          y={cy + 16}
+          y={cy + 12}
           textAnchor="middle"
           dominantBaseline="central"
-          className="text-[11px] font-mono"
-          fill="var(--text-muted)"
+          className="fill-muted text-xs tabular-nums"
         >
           {overall}/100
         </text>
       </svg>
 
       {/* Score breakdown */}
-      <div className="w-full space-y-2">
+      <div className="w-full flex flex-col gap-3">
         {LABELS.map((l) => {
           const data = (scores as any)[l.key];
           const val = data?.score ?? 0;
           return (
-            <div key={l.key} className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-[var(--text-muted)]">
+            <div key={l.key} className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-muted">
                   {l.label}
                 </span>
-                <span
-                  className="text-[11px] font-mono font-semibold"
-                  style={{ color: l.color }}
-                >
+                <span className="text-xs font-semibold tabular-nums text-ink">
                   {val}
                 </span>
               </div>
-              <div className="h-1.5 bg-[var(--bg-muted)] rounded-full overflow-hidden">
+              <div className="h-1.5 bg-paper-3 rounded-full overflow-hidden" aria-hidden="true">
                 <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${val}%`, backgroundColor: l.color }}
+                  className="h-full rounded-full bg-accent"
+                  style={{ width: `${val}%` }}
                 />
               </div>
               {data?.reasons?.length > 0 && (
-                <div className="text-[10px] text-[var(--text-dim)] pl-1">
+                <p className="text-xs text-muted">
                   {data.reasons[0]}
-                </div>
+                </p>
               )}
             </div>
           );

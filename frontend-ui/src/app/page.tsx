@@ -7,17 +7,12 @@ import {
   TrendingDown,
   ArrowUpRight,
   ArrowDownRight,
-  Wallet,
   PieChart,
-  BarChart3,
   Clock,
   Star,
   RefreshCw,
   Loader2,
-  ChevronRight,
-  Zap,
   Target,
-  Activity,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,9 +100,9 @@ export default function Dashboard() {
   const totalValue = stockValue + cryptoValue + cashValue;
 
   const allocation = [
-    { label: "Stocks", value: stockValue, percent: totalValue > 0 ? (stockValue / totalValue) * 100 : 0, color: "var(--accent-primary)" },
-    { label: "Crypto", value: cryptoValue, percent: totalValue > 0 ? (cryptoValue / totalValue) * 100 : 0, color: "var(--accent-green)" },
-    { label: "Cash", value: cashValue, percent: totalValue > 0 ? (cashValue / totalValue) * 100 : 0, color: "var(--text-muted)" },
+    { label: "Stocks", value: stockValue, percent: totalValue > 0 ? (stockValue / totalValue) * 100 : 0, color: "var(--color-accent)" },
+    { label: "Crypto", value: cryptoValue, percent: totalValue > 0 ? (cryptoValue / totalValue) * 100 : 0, color: "var(--color-ink-2)" },
+    { label: "Cash", value: cashValue, percent: totalValue > 0 ? (cashValue / totalValue) * 100 : 0, color: "var(--color-rule-2)" },
   ];
 
   const handleRefresh = async () => {
@@ -116,63 +111,66 @@ export default function Dashboard() {
     setIsRefreshing(false);
   };
 
+  const viewAll = "text-xs font-medium text-ink-2 hover:text-ink hover:underline underline-offset-4 rounded-sm";
+  const rowPad = settings.compactMode ? "py-2" : "py-3";
+
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
 
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         {/* Header */}
-        <header className="flex items-start justify-between">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-3">
-              <h1 className="font-serif text-[32px] font-medium tracking-[-1px] text-[var(--text-primary)]">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="page-title">
                 Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
               </h1>
               {lastUpdated && (
-                <span className="text-xs text-[var(--text-dim)] flex items-center gap-1.5">
-                  <Clock size={12} />
+                <span className="text-xs text-muted tabular-nums flex items-center gap-1.5">
+                  <Clock size={12} aria-hidden="true" />
                   {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </span>
               )}
             </div>
-            <p className="text-sm text-[var(--text-muted)]">
-              Here's your portfolio overview for today
+            <p className="page-sub">
+              Here&apos;s your portfolio overview for today
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <QuickSettings />
-            <div className="w-px h-6 bg-[var(--border-primary)]" />
+            <span className="w-px h-6 bg-rule mx-1" aria-hidden="true" />
             <button
+              type="button"
               onClick={handleRefresh}
               disabled={isRefreshing || isLoading}
-              className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--border-muted)] hover:bg-[var(--bg-muted)] transition-colors disabled:opacity-50"
+              title="Refresh"
+              aria-label="Refresh"
+              className="btn btn-secondary aspect-square px-0"
             >
               {isRefreshing || isLoading ? (
-                <Loader2 size={16} className="text-[var(--text-muted)] animate-spin" />
+                <Loader2 size={16} aria-hidden="true" className="animate-spin" />
               ) : (
-                <RefreshCw size={16} className="text-[var(--text-muted)]" />
+                <RefreshCw size={16} aria-hidden="true" />
               )}
             </button>
-            <Link
-              href="/trade"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--accent-primary)] hover:brightness-110 transition-all"
-            >
-              <Plus size={16} className="text-black" />
-              <span className="text-[13px] font-semibold text-black">New Trade</span>
+            <Link href="/trade" className="btn btn-primary">
+              <Plus size={16} aria-hidden="true" />
+              New Trade
             </Link>
           </div>
         </header>
 
         {/* Market Indices Bar */}
         {indices.length > 0 && (
-          <div className="flex items-center gap-6 px-5 py-3 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
+          <div className="panel flex flex-wrap items-center gap-x-7 gap-y-2 px-5 py-3">
             {indices.map((idx) => (
-              <div key={idx.symbol} className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-[var(--text-muted)]">{idx.symbol}</span>
-                <span className="font-mono text-sm font-medium text-[var(--text-primary)]">
+              <div key={idx.symbol} className="flex items-baseline gap-2.5">
+                <span className="text-xs font-medium text-muted">{idx.symbol}</span>
+                <span className="text-sm font-semibold tabular-nums text-ink">
                   {idx.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                 </span>
-                <span className={`font-mono text-xs font-medium ${idx.changePercent >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
+                <span className={`text-xs font-medium tabular-nums ${idx.changePercent >= 0 ? "up" : "down"}`}>
                   {formatPercent(idx.changePercent)}
                 </span>
               </div>
@@ -180,12 +178,12 @@ export default function Dashboard() {
             {(() => {
               const btc = crypto.find((c) => c.symbol === "BTC");
               return btc ? (
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-semibold text-[var(--text-muted)]">BTC</span>
-                  <span className="font-mono text-sm font-medium text-[var(--text-primary)]">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="text-xs font-medium text-muted">BTC</span>
+                  <span className="text-sm font-semibold tabular-nums text-ink">
                     {formatCurrency(btc.price, false, { sourceCurrency: btc.currency || "USD" })}
                   </span>
-                  <span className={`font-mono text-xs font-medium ${btc.changePercent >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
+                  <span className={`text-xs font-medium tabular-nums ${btc.changePercent >= 0 ? "up" : "down"}`}>
                     {formatPercent(btc.changePercent)}
                   </span>
                 </div>
@@ -194,150 +192,106 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Main Stats Row */}
-        <div className="grid grid-cols-4 gap-4">
+        {/* Main Stats Row: one strip, four figures */}
+        <div className="stat-strip">
           {/* Total Portfolio */}
-          <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--text-muted)]">Total Portfolio</span>
-              <div className="flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-[var(--accent-green)] animate-pulse" />
-                <span className="text-[10px] font-medium text-[var(--accent-green)]">Live</span>
-              </div>
+          <div className="stat">
+            <div className="flex items-center justify-between gap-2">
+              <span className="label">Total Portfolio</span>
+              <span className="tag tag-accent">Live</span>
             </div>
-            <span className="font-mono text-[28px] font-semibold text-[var(--text-primary)] tracking-tight">
-              {formatCurrency(totalPortfolioValue, false)}
+            <span className="figure-lg">{formatCurrency(totalPortfolioValue, false)}</span>
+            <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${dayGain >= 0 ? "up" : "down"}`}>
+              {dayGain >= 0 ? <ArrowUpRight size={13} aria-hidden="true" /> : <ArrowDownRight size={13} aria-hidden="true" />}
+              {dayGain >= 0 ? "+" : ""}{formatCurrency(dayGain, false)} ({formatPercent(dayGainPercent)}) today
             </span>
-            <div className="flex items-center gap-1.5">
-              {dayGain >= 0 ? (
-                <ArrowUpRight size={14} className="text-[var(--accent-green)]" />
-              ) : (
-                <ArrowDownRight size={14} className="text-[var(--accent-red)]" />
-              )}
-              <span className={`text-xs font-medium ${dayGain >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
-                {dayGain >= 0 ? "+" : ""}{formatCurrency(dayGain, false)} ({formatPercent(dayGainPercent)}) today
-              </span>
-            </div>
           </div>
 
           {/* Total Returns / Total Invested */}
           {settings.showProfitLoss ? (
-            <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-3">
-              <span className="text-xs font-medium text-[var(--text-muted)]">Total Returns</span>
-              <span className={`font-mono text-[28px] font-semibold tracking-tight ${totalReturns >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
+            <div className="stat">
+              <span className="label">Total Returns</span>
+              <span className={`figure-lg ${totalReturns >= 0 ? "up" : "down"}`}>
                 {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns, false)}
               </span>
-              <div className="flex items-center gap-1.5">
-                {totalReturns >= 0 ? (
-                  <TrendingUp size={14} className="text-[var(--accent-green)]" />
-                ) : (
-                  <TrendingDown size={14} className="text-[var(--accent-red)]" />
-                )}
-                <span className={`text-xs font-medium ${totalReturns >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
-                  {formatPercent(returnsPercent)} all time
-                </span>
-              </div>
+              <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${totalReturns >= 0 ? "up" : "down"}`}>
+                {totalReturns >= 0 ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />}
+                {formatPercent(returnsPercent)} all time
+              </span>
             </div>
           ) : (
-            <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-3">
-              <span className="text-xs font-medium text-[var(--text-muted)]">Total Invested</span>
-              <span className="font-mono text-[28px] font-semibold text-[var(--text-primary)] tracking-tight">
-                {formatCurrency(totalInvested, false)}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Wallet size={14} className="text-[var(--text-muted)]" />
-                <span className="text-xs text-[var(--text-muted)]">
-                  Across {holdings.length} positions
-                </span>
-              </div>
+            <div className="stat">
+              <span className="label">Total Invested</span>
+              <span className="figure-lg">{formatCurrency(totalInvested, false)}</span>
+              <span className="text-xs text-muted">Across {holdings.length} positions</span>
             </div>
           )}
 
           {/* Buying Power */}
-          <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-3">
-            <span className="text-xs font-medium text-[var(--text-muted)]">Buying Power</span>
-            <span className="font-mono text-[28px] font-semibold text-[var(--text-primary)] tracking-tight">
-              {formatCurrency(buyingPower, false, { convertFromUSD: false })}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Wallet size={14} className="text-[var(--text-muted)]" />
-              <span className="text-xs text-[var(--text-muted)]">
-                Available to trade
-              </span>
-            </div>
+          <div className="stat">
+            <span className="label">Buying Power</span>
+            <span className="figure-lg">{formatCurrency(buyingPower, false, { convertFromUSD: false })}</span>
+            <span className="text-xs text-muted">Available to trade</span>
           </div>
 
           {/* Active Positions */}
-          <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)] flex flex-col gap-3">
-            <span className="text-xs font-medium text-[var(--text-muted)]">Active Positions</span>
-            <span className="font-mono text-[28px] font-semibold text-[var(--accent-primary)] tracking-tight">
-              {holdings.length}
+          <div className="stat">
+            <span className="label">Active Positions</span>
+            <span className="figure-lg">{holdings.length}</span>
+            <span className="text-xs text-muted tabular-nums">
+              {holdings.filter((h) => !cryptoSymbolSet.has(h.symbol)).length} stocks, {holdings.filter((h) => cryptoSymbolSet.has(h.symbol)).length} crypto
             </span>
-            <div className="flex items-center gap-1.5">
-              <Activity size={14} className="text-[var(--text-muted)]" />
-              <span className="text-xs text-[var(--text-muted)]">
-                {holdings.filter((h) => !cryptoSymbolSet.has(h.symbol)).length} stocks, {holdings.filter((h) => cryptoSymbolSet.has(h.symbol)).length} crypto
-              </span>
-            </div>
           </div>
         </div>
 
         {/* Content Row */}
-        <div className="grid grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
           {/* Left Column - Holdings & Performance */}
-          <div className="col-span-2 flex flex-col gap-5">
+          <div className="xl:col-span-2 flex flex-col gap-5 min-w-0">
             {/* Top Holdings */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-                <div className="flex items-center gap-2">
-                  <BarChart3 size={16} className="text-[var(--accent-primary)]" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Top Holdings</span>
-                </div>
-                <Link href="/portfolio" className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline flex items-center gap-1">
-                  View all <ChevronRight size={12} />
-                </Link>
+            <section className="panel flex flex-col overflow-hidden" aria-labelledby="dash-holdings">
+              <div className="panel-head">
+                <h2 id="dash-holdings" className="panel-title">Top Holdings</h2>
+                <Link href="/portfolio" className={viewAll}>View all</Link>
               </div>
 
               {holdings.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <PieChart size={32} className="text-[var(--text-dim)] mb-3" />
-                  <span className="text-sm text-[var(--text-muted)] mb-1">No holdings yet</span>
-                  <span className="text-xs text-[var(--text-dim)]">Start trading to build your portfolio</span>
-                  <Link
-                    href="/trade"
-                    className="mt-4 px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-xs font-semibold text-black hover:brightness-110 transition-all"
-                  >
+                <div className="empty">
+                  <PieChart size={28} aria-hidden="true" className="text-muted mb-1" />
+                  <span className="empty-title">No holdings yet</span>
+                  <span className="text-xs text-muted">Start trading to build your portfolio</span>
+                  <Link href="/trade" className="btn btn-secondary btn-sm mt-3">
                     Make Your First Trade
                   </Link>
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-primary)]">
+                <div>
                   {topHoldings.map((holding) => (
                     <div
                       key={holding.symbol}
                       onClick={() => router.push(`/trade?symbol=${holding.symbol}`)}
-                      className={`flex items-center justify-between px-5 ${settings.compactMode ? "py-2.5" : "py-4"} hover:bg-[var(--bg-muted)] cursor-pointer transition-colors`}
+                      className={`list-row is-clickable justify-between px-5 ${rowPad} cursor-pointer`}
                     >
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-[var(--bg-muted)] flex items-center justify-center font-mono text-sm font-bold text-[var(--text-primary)]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 shrink-0 rounded-md bg-paper-3 grid place-items-center text-xs font-semibold text-ink-2" aria-hidden="true">
                           {holding.symbol.slice(0, 2)}
-                        </div>
-                        <div>
-                          <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">{holding.symbol}</div>
-                          <div className="text-xs text-[var(--text-muted)]">{holding.shares} shares</div>
+                        </span>
+                        <div className="min-w-0">
+                          <div className="ticker text-sm">{holding.symbol}</div>
+                          <div className="text-xs text-muted tabular-nums">{holding.shares} shares</div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                      <div className="text-right tabular-nums">
+                        <div className="text-sm font-semibold text-ink">
                           {formatCurrency(holding.value, false, { sourceCurrency: holding.currency || "USD" })}
                         </div>
                         {settings.showProfitLoss ? (
-                          <div className={`text-xs font-medium flex items-center justify-end gap-1 ${holding.gainPercent >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
-                            {holding.gainPercent >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                          <div className={`text-xs font-medium flex items-center justify-end gap-1 ${holding.gainPercent >= 0 ? "up" : "down"}`}>
+                            {holding.gainPercent >= 0 ? <ArrowUpRight size={12} aria-hidden="true" /> : <ArrowDownRight size={12} aria-hidden="true" />}
                             {formatPercent(holding.gainPercent)}
                           </div>
                         ) : (
-                          <div className="text-xs text-[var(--text-muted)]">
+                          <div className="text-xs text-muted">
                             {formatCurrency(holding.currentPrice, false, { sourceCurrency: holding.currency || "USD" })}
                           </div>
                         )}
@@ -346,56 +300,42 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Best/Worst Performers */}
             {holdings.length > 0 && settings.showProfitLoss && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {/* Best Performer */}
-                <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-2 mb-4">
-                    <div className="w-6 h-6 rounded-md bg-[var(--accent-green)]/20 flex items-center justify-center">
-                      <TrendingUp size={14} className="text-[var(--accent-green)]" />
-                    </div>
-                    <span className="text-xs font-medium text-[var(--text-muted)]">Best Performer</span>
-                  </div>
+                <div className="panel p-5 flex flex-col gap-3">
+                  <span className="label">Best Performer</span>
                   {bestPerformer && (
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-mono text-lg font-semibold text-[var(--text-primary)]">{bestPerformer.symbol}</div>
-                        <div className="text-xs text-[var(--text-muted)]">{bestPerformer.name}</div>
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="ticker text-lg">{bestPerformer.symbol}</div>
+                        <div className="text-xs text-muted truncate">{bestPerformer.name}</div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-mono text-lg font-semibold text-[var(--accent-green)]">
-                          {formatPercent(bestPerformer.gainPercent)}
-                        </div>
+                      <div className="text-lg font-semibold tabular-nums up">
+                        {formatPercent(bestPerformer.gainPercent)}
                       </div>
                     </div>
                   )}
                 </div>
 
                 {/* Worst Performer */}
-                <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)]">
-                  <div className="flex items-center gap-2 mb-4">
-                    <div className="w-6 h-6 rounded-md bg-[var(--accent-red)]/20 flex items-center justify-center">
-                      <TrendingDown size={14} className="text-[var(--accent-red)]" />
-                    </div>
-                    <span className="text-xs font-medium text-[var(--text-muted)]">Needs Attention</span>
-                  </div>
+                <div className="panel p-5 flex flex-col gap-3">
+                  <span className="label">Needs Attention</span>
                   {worstPerformer && worstPerformer.gainPercent < 0 ? (
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-mono text-lg font-semibold text-[var(--text-primary)]">{worstPerformer.symbol}</div>
-                        <div className="text-xs text-[var(--text-muted)]">{worstPerformer.name}</div>
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="ticker text-lg">{worstPerformer.symbol}</div>
+                        <div className="text-xs text-muted truncate">{worstPerformer.name}</div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-mono text-lg font-semibold text-[var(--accent-red)]">
-                          {formatPercent(worstPerformer.gainPercent)}
-                        </div>
+                      <div className="text-lg font-semibold tabular-nums down">
+                        {formatPercent(worstPerformer.gainPercent)}
                       </div>
                     </div>
                   ) : (
-                    <div className="text-sm text-[var(--text-muted)]">All positions are profitable!</div>
+                    <div className="text-sm text-muted">All positions are profitable!</div>
                   )}
                 </div>
               </div>
@@ -403,15 +343,14 @@ export default function Dashboard() {
 
             {/* Weekly Summary */}
             {notifications.weeklyReport && (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
-                <div className="flex items-center gap-2 mb-4">
-                  <BarChart3 size={16} className="text-[var(--accent-primary)]" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Weekly Summary</span>
+              <section className="panel" aria-labelledby="dash-weekly">
+                <div className="panel-head">
+                  <h2 id="dash-weekly" className="panel-title">Weekly Summary</h2>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 p-5">
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs text-[var(--text-muted)]">Trades This Week</span>
-                    <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                    <span className="label">Trades This Week</span>
+                    <span className="text-lg font-semibold tabular-nums text-ink">
                       {transactions.filter((tx) => {
                         const txDate = new Date(tx.date);
                         const now = new Date();
@@ -421,162 +360,143 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs text-[var(--text-muted)]">Portfolio Change</span>
-                    <span className={`font-mono text-lg font-semibold ${totalReturns >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
+                    <span className="label">Portfolio Change</span>
+                    <span className={`text-lg font-semibold tabular-nums ${totalReturns >= 0 ? "up" : "down"}`}>
                       {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns, false)}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs text-[var(--text-muted)]">Active Positions</span>
-                    <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
-                      {holdings.length}
-                    </span>
+                    <span className="label">Active Positions</span>
+                    <span className="text-lg font-semibold tabular-nums text-ink">{holdings.length}</span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs text-[var(--text-muted)]">Buying Power</span>
-                    <span className="font-mono text-lg font-semibold text-[var(--text-primary)]">
+                    <span className="label">Buying Power</span>
+                    <span className="text-lg font-semibold tabular-nums text-ink">
                       {formatCurrency(buyingPower, false, { convertFromUSD: false })}
                     </span>
                   </div>
                 </div>
-              </div>
+              </section>
             )}
 
             {/* Market Movers */}
             {notifications.marketNews && (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden">
-                <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-                  <div className="flex items-center gap-2">
-                    <Zap size={16} className="text-[var(--accent-primary)]" />
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">Market Movers</span>
-                  </div>
-                  <Link href="/markets" className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline flex items-center gap-1">
-                    View markets <ChevronRight size={12} />
-                  </Link>
+              <section className="panel flex flex-col overflow-hidden" aria-labelledby="dash-movers">
+                <div className="panel-head">
+                  <h2 id="dash-movers" className="panel-title">Market Movers</h2>
+                  <Link href="/markets" className={viewAll}>View markets</Link>
                 </div>
 
-                <div className="grid grid-cols-2 divide-x divide-[var(--border-primary)]">
-                  {/* Gainers */}
-                  <div className="p-4">
-                    <div className="text-[10px] font-semibold text-[var(--accent-green)] uppercase tracking-wider mb-3">Top Gainers</div>
-                    <div className="flex flex-col gap-2">
-                      {gainers.length > 0 ? gainers.map((stock) => (
-                        <div
-                          key={stock.symbol}
-                          onClick={() => router.push(`/trade?symbol=${stock.symbol}`)}
-                          className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
-                        >
-                          <span className="font-mono text-sm font-medium text-[var(--text-primary)]">{stock.symbol}</span>
-                          <span className="font-mono text-xs font-semibold text-[var(--accent-green)]">{formatPercent(stock.changePercent)}</span>
-                        </div>
-                      )) : (
-                        <span className="text-xs text-[var(--text-dim)] py-2">Loading...</span>
-                      )}
+                <div className="grid grid-cols-2 divide-x divide-rule">
+                  {[
+                    { title: "Top Gainers", list: gainers },
+                    { title: "Top Losers", list: losers },
+                  ].map((col) => (
+                    <div key={col.title} className="p-3">
+                      <div className="label px-2 mb-2">{col.title}</div>
+                      <div className="flex flex-col">
+                        {col.list.length > 0 ? col.list.map((stock) => (
+                          <div
+                            key={stock.symbol}
+                            onClick={() => router.push(`/trade?symbol=${stock.symbol}`)}
+                            className="flex items-center justify-between min-h-10 px-2 rounded-md hover:bg-paper-3 cursor-pointer transition-colors"
+                          >
+                            <span className="ticker text-sm">{stock.symbol}</span>
+                            <span className={`text-sm font-medium tabular-nums ${stock.changePercent >= 0 ? "up" : "down"}`}>
+                              {formatPercent(stock.changePercent)}
+                            </span>
+                          </div>
+                        )) : (
+                          <div className="flex flex-col gap-2 px-2 py-1" role="status">
+                            <span className="visually-hidden">Loading…</span>
+                            <span className="skeleton h-4 w-3/4" />
+                            <span className="skeleton h-4 w-2/3" />
+                            <span className="skeleton h-4 w-1/2" />
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Losers */}
-                  <div className="p-4">
-                    <div className="text-[10px] font-semibold text-[var(--accent-red)] uppercase tracking-wider mb-3">Top Losers</div>
-                    <div className="flex flex-col gap-2">
-                      {losers.length > 0 ? losers.map((stock) => (
-                        <div
-                          key={stock.symbol}
-                          onClick={() => router.push(`/trade?symbol=${stock.symbol}`)}
-                          className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
-                        >
-                          <span className="font-mono text-sm font-medium text-[var(--text-primary)]">{stock.symbol}</span>
-                          <span className="font-mono text-xs font-semibold text-[var(--accent-red)]">{formatPercent(stock.changePercent)}</span>
-                        </div>
-                      )) : (
-                        <span className="text-xs text-[var(--text-dim)] py-2">Loading...</span>
-                      )}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              </div>
+              </section>
             )}
           </div>
 
           {/* Right Column - Allocation, Watchlist, Recent */}
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5 min-w-0">
             {/* Portfolio Allocation */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-5 border border-[var(--border-primary)]">
-              <div className="flex items-center gap-2 mb-4">
-                <PieChart size={16} className="text-[var(--accent-primary)]" />
-                <span className="text-sm font-semibold text-[var(--text-primary)]">Allocation</span>
+            <section className="panel" aria-labelledby="dash-allocation">
+              <div className="panel-head">
+                <h2 id="dash-allocation" className="panel-title">Allocation</h2>
               </div>
+              <div className="p-5 flex flex-col gap-4">
+                {/* Allocation Bar */}
+                <div
+                  className="h-2 rounded-full overflow-hidden flex gap-px bg-paper-3"
+                  role="img"
+                  aria-label={allocation.map((a) => `${a.label} ${a.percent.toFixed(1)}%`).join(", ")}
+                >
+                  {allocation.map((item) => (
+                    item.percent > 0 && (
+                      <div
+                        key={item.label}
+                        className="h-full"
+                        style={{ width: `${item.percent}%`, backgroundColor: item.color }}
+                      />
+                    )
+                  ))}
+                </div>
 
-              {/* Allocation Bar */}
-              <div className="h-3 rounded-full overflow-hidden flex mb-4 bg-[var(--bg-muted)]">
-                {allocation.map((item, idx) => (
-                  item.percent > 0 && (
-                    <div
-                      key={item.label}
-                      className="h-full transition-all"
-                      style={{
-                        width: `${item.percent}%`,
-                        backgroundColor: item.color,
-                      }}
-                    />
-                  )
-                ))}
-              </div>
-
-              {/* Legend */}
-              <div className="flex flex-col gap-3">
-                {allocation.map((item) => (
-                  <div key={item.label} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-xs text-[var(--text-muted)]">{item.label}</span>
+                {/* Legend */}
+                <div className="flex flex-col gap-2.5">
+                  {allocation.map((item) => (
+                    <div key={item.label} className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-xs" style={{ backgroundColor: item.color }} aria-hidden="true" />
+                        <span className="text-sm text-ink-2">{item.label}</span>
+                      </div>
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="text-sm text-ink">{formatCurrency(item.value, false)}</span>
+                        <span className="text-xs text-muted w-12 text-right">{item.percent.toFixed(1)}%</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs text-[var(--text-primary)]">{formatCurrency(item.value, false)}</span>
-                      <span className="font-mono text-[10px] text-[var(--text-dim)] w-10 text-right">{item.percent.toFixed(1)}%</span>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            </section>
 
             {/* Watchlist Highlights */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-                <div className="flex items-center gap-2">
-                  <Star size={16} className="text-[var(--accent-primary)]" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Watchlist</span>
-                </div>
-                <Link href="/watchlist" className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline flex items-center gap-1">
-                  View all <ChevronRight size={12} />
-                </Link>
+            <section className="panel flex flex-col overflow-hidden" aria-labelledby="dash-watchlist">
+              <div className="panel-head">
+                <h2 id="dash-watchlist" className="panel-title">Watchlist</h2>
+                <Link href="/watchlist" className={viewAll}>View all</Link>
               </div>
 
               {watchlist.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                  <Star size={24} className="text-[var(--text-dim)] mb-2" />
-                  <span className="text-xs text-[var(--text-muted)]">No stocks in watchlist</span>
-                  <Link href="/watchlist" className="text-[11px] text-[var(--accent-primary)] mt-1 hover:underline">
+                <div className="empty py-8">
+                  <Star size={22} aria-hidden="true" className="text-muted" />
+                  <span className="text-sm text-muted">No stocks in watchlist</span>
+                  <Link href="/watchlist" className="text-sm font-medium text-accent hover:underline underline-offset-4 rounded-sm">
                     Add stocks to watch
                   </Link>
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-primary)]">
+                <div>
                   {(starredWatchlist.length > 0 ? starredWatchlist : watchlist.slice(0, 4)).map((item) => (
                     <div
                       key={item.symbol}
                       onClick={() => router.push(`/trade?symbol=${item.symbol}`)}
-                      className="flex items-center justify-between px-5 py-3 hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
+                      className="list-row is-clickable justify-between px-5 cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
-                        {item.starred && <Star size={10} className="text-[var(--accent-primary)] fill-[var(--accent-primary)]" />}
-                        <span className="font-mono text-sm font-medium text-[var(--text-primary)]">{item.symbol}</span>
+                        {item.starred && <Star size={11} aria-label="Starred" className="text-accent fill-current" />}
+                        <span className="ticker text-sm">{item.symbol}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="text-sm text-ink-2">
                           {formatCurrency(item.price, false, { sourceCurrency: item.currency || "USD" })}
                         </span>
-                        <span className={`font-mono text-xs font-medium ${item.changePercent >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"}`}>
+                        <span className={`text-sm font-medium w-16 text-right ${item.changePercent >= 0 ? "up" : "down"}`}>
                           {formatPercent(item.changePercent)}
                         </span>
                       </div>
@@ -584,119 +504,71 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Recent Transactions */}
-            <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] flex flex-col overflow-hidden flex-1">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-                <div className="flex items-center gap-2">
-                  <Clock size={16} className="text-[var(--accent-primary)]" />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Recent Activity</span>
-                </div>
-                <Link href="/history" className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline flex items-center gap-1">
-                  View all <ChevronRight size={12} />
-                </Link>
+            <section className="panel flex flex-col overflow-hidden flex-1" aria-labelledby="dash-activity">
+              <div className="panel-head">
+                <h2 id="dash-activity" className="panel-title">Recent Activity</h2>
+                <Link href="/history" className={viewAll}>View all</Link>
               </div>
 
               {transactions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center px-4 flex-1">
-                  <Target size={24} className="text-[var(--text-dim)] mb-2" />
-                  <span className="text-xs text-[var(--text-muted)]">No transactions yet</span>
-                  <Link href="/trade" className="text-[11px] text-[var(--accent-primary)] mt-1 hover:underline">
+                <div className="empty py-8 flex-1">
+                  <Target size={22} aria-hidden="true" className="text-muted" />
+                  <span className="text-sm text-muted">No transactions yet</span>
+                  <Link href="/trade" className="text-sm font-medium text-accent hover:underline underline-offset-4 rounded-sm">
                     Start trading
                   </Link>
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-primary)] overflow-auto">
+                <div className="overflow-auto">
                   {transactions.slice(0, 5).map((tx) => (
-                    <div key={tx.id} className={`flex items-center justify-between px-5 ${settings.compactMode ? "py-2" : "py-3"}`}>
-                      <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${tx.type === "BUY" ? "bg-[var(--accent-green)]/20" : "bg-[var(--accent-red)]/20"}`}>
-                          {tx.type === "BUY" ? (
-                            <ArrowUpRight size={14} className="text-[var(--accent-green)]" />
-                          ) : (
-                            <ArrowDownRight size={14} className="text-[var(--accent-red)]" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-xs font-medium text-[var(--text-primary)]">
-                            {tx.type} {tx.symbol}
-                          </div>
-                          <div className="text-[10px] text-[var(--text-dim)]">
+                    <div key={tx.id} className={`list-row justify-between px-5 ${rowPad}`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="tag">{tx.type.charAt(0) + tx.type.slice(1).toLowerCase()}</span>
+                        <div className="min-w-0">
+                          <div className="ticker text-sm">{tx.symbol}</div>
+                          <div className="text-xs text-muted tabular-nums whitespace-nowrap">
                             {tx.shares} shares @ {formatCurrency(tx.price, false)}
                           </div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className={`font-mono text-xs font-medium ${tx.type === "BUY" ? "text-[var(--accent-green)]" : "text-[var(--text-muted)]"}`}>
+                      <div className="text-right tabular-nums">
+                        <div className="text-sm font-medium text-ink">
                           {tx.type === "BUY" ? "-" : "+"}{formatCurrency(tx.total, false)}
                         </div>
-                        <div className="text-[10px] text-[var(--text-dim)]">
-                          {formatDateTime(tx.date)}
-                        </div>
+                        <div className="text-xs text-muted whitespace-nowrap">{formatDateTime(tx.date)}</div>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
           </div>
         </div>
 
         {/* Quick Actions */}
-        <div className="grid grid-cols-4 gap-4">
-          <Link
-            href="/trade"
-            className="flex items-center gap-4 p-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] hover:border-[var(--accent-primary)] transition-all group"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[var(--accent-primary)]/20 flex items-center justify-center group-hover:bg-[var(--accent-primary)]/30 transition-colors">
-              <Plus size={18} className="text-[var(--accent-primary)]" />
-            </div>
-            <div>
-              <div className="text-sm font-medium text-[var(--text-primary)]">New Trade</div>
-              <div className="text-xs text-[var(--text-muted)]">Buy or sell stocks</div>
-            </div>
-          </Link>
-
-          <Link
-            href="/markets"
-            className="flex items-center gap-4 p-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] hover:border-[var(--accent-primary)] transition-all group"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[var(--accent-green)]/20 flex items-center justify-center group-hover:bg-[var(--accent-green)]/30 transition-colors">
-              <TrendingUp size={18} className="text-[var(--accent-green)]" />
-            </div>
-            <div>
-              <div className="text-sm font-medium text-[var(--text-primary)]">Markets</div>
-              <div className="text-xs text-[var(--text-muted)]">Explore stocks & crypto</div>
-            </div>
-          </Link>
-
-          <Link
-            href="/portfolio"
-            className="flex items-center gap-4 p-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] hover:border-[var(--accent-primary)] transition-all group"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[var(--text-muted)]/20 flex items-center justify-center group-hover:bg-[var(--text-muted)]/30 transition-colors">
-              <PieChart size={18} className="text-[var(--text-muted)]" />
-            </div>
-            <div>
-              <div className="text-sm font-medium text-[var(--text-primary)]">Portfolio</div>
-              <div className="text-xs text-[var(--text-muted)]">View your holdings</div>
-            </div>
-          </Link>
-
-          <Link
-            href="/history"
-            className="flex items-center gap-4 p-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] hover:border-[var(--accent-primary)] transition-all group"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[var(--border-muted)]/30 flex items-center justify-center group-hover:bg-[var(--border-muted)]/50 transition-colors">
-              <Clock size={18} className="text-[var(--text-dim)]" />
-            </div>
-            <div>
-              <div className="text-sm font-medium text-[var(--text-primary)]">History</div>
-              <div className="text-xs text-[var(--text-muted)]">Past transactions</div>
-            </div>
-          </Link>
-        </div>
+        <nav aria-label="Quick actions" className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+          {[
+            { href: "/trade", icon: <Plus size={18} aria-hidden="true" />, title: "New Trade", sub: "Buy or sell stocks" },
+            { href: "/markets", icon: <TrendingUp size={18} aria-hidden="true" />, title: "Markets", sub: "Explore stocks & crypto" },
+            { href: "/portfolio", icon: <PieChart size={18} aria-hidden="true" />, title: "Portfolio", sub: "View your holdings" },
+            { href: "/history", icon: <Clock size={18} aria-hidden="true" />, title: "History", sub: "Past transactions" },
+          ].map((a) => (
+            <Link
+              key={a.href}
+              href={a.href}
+              className="panel flex items-center gap-3 p-4 text-ink-2 hover:bg-paper-3 hover:border-rule-2 transition-colors"
+            >
+              {a.icon}
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-ink">{a.title}</span>
+                <span className="block text-xs text-muted">{a.sub}</span>
+              </span>
+            </Link>
+          ))}
+        </nav>
       </main>
     </div>
   );

@@ -41,7 +41,7 @@ interface ActiveToast extends AchievementData {
 
 let toastKeyCounter = 0;
 
-// Inject shared keyframes once
+// Inject shared keyframes once. Transform and opacity only: a short slide and fade, and the countdown bar.
 function ensureStyles() {
   if (typeof document === "undefined") return;
   if (document.getElementById("op-toast-styles")) return;
@@ -49,22 +49,16 @@ function ensureStyles() {
   el.id = "op-toast-styles";
   el.textContent = `
     @keyframes op-toast-in {
-      0%   { transform: translateX(calc(100% + 32px)) scale(0.96); opacity: 0; }
-      60%  { transform: translateX(-4px) scale(1.01); opacity: 1; }
-      100% { transform: translateX(0) scale(1); opacity: 1; }
+      from { transform: translateX(16px); opacity: 0; }
+      to   { transform: translateX(0); opacity: 1; }
     }
     @keyframes op-toast-out {
-      0%   { transform: translateX(0) scale(1); opacity: 1; max-height: 200px; margin-bottom: 12px; }
-      100% { transform: translateX(calc(100% + 32px)) scale(0.94); opacity: 0; max-height: 0; margin-bottom: 0; }
+      from { transform: translateX(0); opacity: 1; }
+      to   { transform: translateX(16px); opacity: 0; }
     }
     @keyframes op-toast-progress {
       from { transform: scaleX(1); }
       to   { transform: scaleX(0); }
-    }
-    @keyframes op-icon-bounce {
-      0%   { transform: scale(0.6) rotate(-10deg); opacity: 0; }
-      50%  { transform: scale(1.15) rotate(6deg); }
-      100% { transform: scale(1) rotate(0); opacity: 1; }
     }
   `;
   document.head.appendChild(el);
@@ -157,165 +151,46 @@ export function AchievementToastProvider({ children }: { children: ReactNode }) 
             style={{
               pointerEvents: "auto",
               animation:
-                t.phase === "enter"  ? `op-toast-in ${ENTER_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards` :
-                t.phase === "exit"   ? `op-toast-out ${EXIT_MS}ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards` :
+                t.phase === "enter"  ? `op-toast-in ${ENTER_MS}ms var(--ease-out) forwards` :
+                t.phase === "exit"   ? `op-toast-out ${EXIT_MS}ms var(--ease-in) forwards` :
                                        undefined,
-              width: 360,
+              width: "min(360px, calc(100vw - 48px))",
             }}
           >
-            <div
-              style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 14,
-                padding: "16px 18px",
-                background: "color-mix(in oklab, var(--bg-card) 92%, transparent)",
-                backdropFilter: "blur(20px)",
-                WebkitBackdropFilter: "blur(20px)",
-                border: "1px solid var(--border-primary)",
-                borderRadius: 14,
-                boxShadow: `
-                  0 12px 40px -8px rgba(0, 0, 0, 0.55),
-                  0 2px 8px -2px rgba(0, 0, 0, 0.35),
-                  inset 0 1px 0 rgba(255, 255, 255, 0.04)
-                `,
-                overflow: "hidden",
-                fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif",
-              }}
-            >
-              {/* Accent gradient sliver on the left */}
-              <span
-                aria-hidden
-                style={{
-                  position: "absolute",
-                  left: 0, top: 0, bottom: 0, width: 3,
-                  background: "linear-gradient(180deg, #FFD700 0%, var(--accent-primary) 100%)",
-                }}
-              />
-
-              {/* Icon badge */}
-              <div
-                style={{
-                  position: "relative",
-                  flexShrink: 0,
-                  width: 44, height: 44,
-                  borderRadius: 12,
-                  background: "linear-gradient(135deg, #FFD700 0%, var(--accent-primary) 100%)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  boxShadow: "0 4px 12px -2px rgba(255, 92, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2)",
-                  animation: t.phase === "enter"
-                    ? "op-icon-bounce 500ms cubic-bezier(0.34, 1.56, 0.64, 1) 100ms both"
-                    : undefined,
-                }}
-              >
-                <Trophy size={20} color="#fff" strokeWidth={2.5} />
-                {/* Subtle emoji indicator */}
-                {t.icon && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      bottom: -4,
-                      right: -4,
-                      width: 20, height: 20,
-                      borderRadius: 999,
-                      background: "var(--bg-card)",
-                      border: "1px solid var(--border-primary)",
-                      fontSize: 12,
-                      lineHeight: "18px",
-                      textAlign: "center",
-                    }}
-                  >
-                    {t.icon}
-                  </span>
-                )}
-              </div>
+            <div className="popover relative flex items-start gap-3 py-3 pl-3.5 pr-2 overflow-hidden">
+              {/* Type: a small trophy in the up colour; the words sit beside it */}
+              <span className="flex h-5 shrink-0 items-center text-up">
+                <Trophy size={16} aria-hidden="true" />
+              </span>
 
               {/* Text */}
-              <div style={{ flex: 1, minWidth: 0, paddingRight: 20 }}>
-                <div
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    color: "var(--accent-primary)",
-                    marginBottom: 3,
-                    fontFamily: "'DM Mono', ui-monospace, monospace",
-                  }}
-                >
+              <div className="flex-1 min-w-0">
+                <p className="text-xs leading-5 text-muted">
                   Achievement unlocked
-                </div>
-                <div
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "var(--text-primary)",
-                    lineHeight: 1.35,
-                    marginBottom: 2,
-                  }}
-                >
+                </p>
+                <p className="text-sm font-semibold leading-snug text-ink">
                   {t.name}
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--text-secondary)",
-                    lineHeight: 1.4,
-                  }}
-                >
+                </p>
+                <p className="mt-0.5 text-xs text-ink-2">
                   {t.description}
-                </div>
+                </p>
               </div>
 
               {/* Close button */}
               <button
+                type="button"
                 onClick={() => dismiss(t.key)}
                 aria-label="Dismiss achievement notification"
-                style={{
-                  position: "absolute",
-                  top: 10, right: 10,
-                  width: 22, height: 22,
-                  borderRadius: 6,
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  transition: "background 150ms, color 150ms",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--bg-hover)";
-                  e.currentTarget.style.color = "var(--text-primary)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "transparent";
-                  e.currentTarget.style.color = "var(--text-muted)";
-                }}
+                className="btn btn-ghost btn-icon -my-1.5 shrink-0 text-muted hover:text-ink focus-visible:text-ink"
               >
-                <X size={12} />
+                <X size={14} aria-hidden="true" />
               </button>
 
               {/* Progress bar */}
-              <div
-                aria-hidden
-                style={{
-                  position: "absolute",
-                  left: 0, right: 0, bottom: 0,
-                  height: 2,
-                  background: "rgba(255,255,255,0.06)",
-                  overflow: "hidden",
-                }}
-              >
+              <div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
                 <div
+                  className="h-full bg-rule-2 origin-left"
                   style={{
-                    height: "100%",
-                    background: "linear-gradient(90deg, #FFD700, var(--accent-primary))",
-                    transformOrigin: "left center",
                     animationName: t.phase === "visible" ? "op-toast-progress" : "none",
                     animationDuration: `${t.remaining}ms`,
                     animationTimingFunction: "linear",

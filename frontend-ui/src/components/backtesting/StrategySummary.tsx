@@ -31,92 +31,77 @@ export default function StrategySummary({ config, className = "" }: Props) {
   const exit = formatCondition(config.exitConditions, "Exit");
   const direction = config.tradeDirection === "LONG" ? "Long only" : config.tradeDirection === "SHORT" ? "Short only" : "Long & Short";
 
-  return (
-    <div
-      className={`p-4 bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] space-y-2 ${className}`}
-    >
-      <h4 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-        STRATEGY SUMMARY
-      </h4>
+  const term = "text-xs text-muted";
+  const detail = "text-sm text-ink-2 min-w-0 break-words";
 
-      <div className="space-y-1.5 text-xs text-[var(--text-secondary)]">
-        <div className="flex items-start gap-2">
-          <span className="text-[var(--accent-primary)] font-mono font-bold shrink-0">
-            DIR
-          </span>
-          <span>{direction}</span>
-        </div>
+  return (
+    <section
+      className={`panel p-5 flex flex-col gap-3 ${className}`}
+    >
+      <h3 className="panel-title">
+        Strategy summary
+      </h3>
+
+      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
+        <dt className={term}>Direction</dt>
+        <dd className={detail}>{direction}</dd>
 
         {config.indicators.length > 0 && (
-          <div className="flex items-start gap-2">
-            <span className="text-[var(--accent-primary)] font-mono font-bold shrink-0">
-              IND
-            </span>
-            <span>
+          <>
+            <dt className={term}>Indicators</dt>
+            <dd className={`${detail} tabular-nums`}>
               {config.indicators
                 .map(
                   (i) =>
                     `${i.type}(${Object.values(i.params).join(",")})`
                 )
                 .join(", ")}
-            </span>
-          </div>
+            </dd>
+          </>
         )}
 
         {entry && (
-          <div className="flex items-start gap-2">
-            <span className="text-[var(--accent-green)] font-mono font-bold shrink-0">
-              BUY
-            </span>
-            <span>{entry.replace("Enter when ", "")}</span>
-          </div>
+          <>
+            <dt className={term}>Buy</dt>
+            <dd className={detail}>{entry.replace("Enter when ", "")}</dd>
+          </>
         )}
 
         {exit && (
-          <div className="flex items-start gap-2">
-            <span className="text-[var(--accent-red)] font-mono font-bold shrink-0">
-              SELL
-            </span>
-            <span>{exit.replace("Exit when ", "")}</span>
-          </div>
+          <>
+            <dt className={term}>Sell</dt>
+            <dd className={detail}>{exit.replace("Exit when ", "")}</dd>
+          </>
         )}
 
-        <div className="flex items-start gap-2">
-          <span className="text-[var(--text-muted)] font-mono font-bold shrink-0">
-            SIZE
-          </span>
-          <span>
-            {POSITION_SIZING_LABELS[config.positionSizing.method]}
-            {config.positionSizing.method !== "KELLY_CRITERION" &&
-              ` — ${config.positionSizing.value}${config.positionSizing.method === "FIXED_AMOUNT" ? "$" : "%"}`}
-          </span>
-        </div>
+        <dt className={term}>Size</dt>
+        <dd className={`${detail} tabular-nums`}>
+          {POSITION_SIZING_LABELS[config.positionSizing.method]}
+          {config.positionSizing.method !== "KELLY_CRITERION" &&
+            `: ${config.positionSizing.value}${config.positionSizing.method === "FIXED_AMOUNT" ? "$" : "%"}`}
+        </dd>
 
         {config.stopLoss && (
-          <div className="flex items-start gap-2">
-            <span className="text-[var(--accent-red)] font-mono font-bold shrink-0">
-              S/L
-            </span>
-            <span>
-              {STOP_LOSS_LABELS[config.stopLoss.type]} — {config.stopLoss.value}
+          <>
+            <dt className={term}>S/L</dt>
+            <dd className={`${detail} tabular-nums`}>
+              {STOP_LOSS_LABELS[config.stopLoss.type]}: {config.stopLoss.value}
               {config.stopLoss.type === "ATR_MULTIPLE" ? "x" : "%"}
-            </span>
-          </div>
+            </dd>
+          </>
         )}
 
         {config.takeProfit && (
-          <div className="flex items-start gap-2">
-            <span className="text-[var(--accent-green)] font-mono font-bold shrink-0">
-              T/P
-            </span>
-            <span>
-              {TAKE_PROFIT_LABELS[config.takeProfit.type]} —{" "}
+          <>
+            <dt className={term}>T/P</dt>
+            <dd className={`${detail} tabular-nums`}>
+              {TAKE_PROFIT_LABELS[config.takeProfit.type]}:{" "}
               {config.takeProfit.value}
               {config.takeProfit.type === "RISK_REWARD_RATIO" ? ":1" : "%"}
-            </span>
-          </div>
+            </dd>
+          </>
         )}
-      </div>
-    </div>
+      </dl>
+    </section>
   );
 }

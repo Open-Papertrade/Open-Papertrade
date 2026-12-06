@@ -7,11 +7,19 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from users.api_key_auth import APIKeyAuthentication
+from users.authentication import CookieJWTAuthentication
+
 from .services import get_stock_service
 from .serializers import (
     BulkQuoteRequestSerializer,
     ServiceStatusSerializer,
 )
+
+# Market data the MCP server reads with an agent's API key. These views are
+# public, but the default cookie-JWT authentication rejects an `opt_` key
+# with a 401, so the API-key backend goes first.
+MARKET_DATA_AUTHENTICATION = [APIKeyAuthentication, CookieJWTAuthentication]
 
 
 class StockQuoteView(APIView):
@@ -25,6 +33,7 @@ class StockQuoteView(APIView):
     If the symbol contains spaces (likely a company name), it will search first
     and return the quote for the best match.
     """
+    authentication_classes = MARKET_DATA_AUTHENTICATION
 
     def get(self, request, symbol):
         skip_cache = request.query_params.get('skip_cache', 'false').lower() == 'true'
@@ -61,6 +70,7 @@ class BulkQuoteView(APIView):
     POST /api/stocks/quotes/
     Body: { "symbols": ["AAPL", "GOOGL", ...], "skipCache": false }
     """
+    authentication_classes = MARKET_DATA_AUTHENTICATION
 
     def post(self, request):
         serializer = BulkQuoteRequestSerializer(data=request.data)
@@ -97,6 +107,7 @@ class SymbolSearchView(APIView):
 
     GET /api/stocks/search/?q={query}&market={US|IN}
     """
+    authentication_classes = MARKET_DATA_AUTHENTICATION
 
     # Exchange mappings for filtering
     US_EXCHANGES = {'NMS', 'NYQ', 'NGM', 'NCM', 'PCX', 'ASE', 'BTS', 'NASDAQ', 'NYSE', 'AMEX'}

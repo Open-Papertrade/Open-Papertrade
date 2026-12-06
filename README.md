@@ -287,6 +287,7 @@ Outputs recall@k, MRR, faithfulness, and refusal accuracy — see the [FILINGS_G
 | `ALLOWED_HOSTS` | Comma-separated hostnames | Yes |
 | `CORS_ALLOWED_ORIGINS` | Frontend origin(s) | Yes |
 | `FINNHUB_API_KEY` | Real-time market data — falls back to Yahoo Finance | No |
+| `OPEN_EXCHANGE_API_KEY`, `EXCHANGERATE_API_KEY` | Live currency rates from Open Exchange Rates or ExchangeRate-API — falls back to rates set in the admin, then built-in rates | No |
 | `DATABASE_URL` | Postgres connection string | Prod only |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` | Media storage in prod | Prod only |
 | `SEC_EDGAR_USER_AGENT` | Identifies you to SEC (blocks generic UAs) | For Filings feature |
@@ -305,7 +306,8 @@ Outputs recall@k, MRR, faithfulness, and refusal accuracy — see the [FILINGS_G
 
 | Variable | Description | Default |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Backend base URL | `http://localhost:8000/api` |
+| `BACKEND_URL` | Where the frontend server forwards `/api` requests; read when `npm run dev` starts or `npm run build` runs | `http://localhost:8000` |
+| `NEXT_PUBLIC_API_URL` | Call a backend at another address directly instead of through `/api`; that backend must list this app in `CORS_ALLOWED_ORIGINS` | unset (`/api`) |
 
 ---
 
@@ -327,6 +329,7 @@ python manage.py evaluate --hybrid --rerank --out results.json
 npm run dev                              # dev server with hot reload
 npm run build                            # production build
 npm run start                            # serve the production build
+npm run typecheck                        # check types without building
 ```
 
 ---
@@ -340,7 +343,7 @@ npm run start                            # serve the production build
 | `<PROVIDER>_API_KEY not set` on `/ask/` | `.env` not loaded or `LLM_PROVIDER` doesn't match the key you set. Restart the server after editing `.env`. |
 | `502` from `/api/filings/ask/` with `"llm_provider_error"` | LLM upstream error — check the JSON `detail` field for the actual message. Common causes: expired key, deprecated model slug, no credits. |
 | `Ticker not found on EDGAR` | EDGAR only lists US-registered public companies. Use the URL-paste method for a specific filing. |
-| Frontend shows "Failed to fetch" | Backend not running, wrong `NEXT_PUBLIC_API_URL`, or CORS. Confirm backend on `:8000` and check `CORS_ALLOWED_ORIGINS`. |
+| Frontend shows "Failed to fetch" | Backend not running, or `BACKEND_URL` / `NEXT_PUBLIC_API_URL` pointing elsewhere. Confirm the backend is on `:8000`; if you set `NEXT_PUBLIC_API_URL`, check `CORS_ALLOWED_ORIGINS`. |
 | Ingest job stuck at `pending` | First ingest downloads the embedding model (~90 MB). Watch backend logs. If offline, this hangs — retry when online. |
 | Hot-reload changes not showing | `rm -rf frontend-ui/.next` then `npm run dev`. Hard-refresh the browser (`Cmd/Ctrl+Shift+R`). |
 

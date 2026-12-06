@@ -32,30 +32,32 @@ function fmtDollar(val: number): string {
 }
 
 export default function StatisticsPanel({ stats, initialCapital }: Props) {
+  // `signed` marks the returns and P/L figures: only those carry the up/down colours.
+  // Ratios, counts and rates stay in ink whatever `positive` says.
   const sections = [
     {
       title: "Returns",
-      icon: <TrendingUp size={14} />,
+      icon: <TrendingUp size={14} aria-hidden="true" />,
       items: [
-        { label: "Total Return", value: fmtDollar(stats.totalReturn), pct: `${stats.totalReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent)}%`, positive: stats.totalReturn >= 0 },
-        { label: "CAGR", value: `${fmt(stats.cagr)}%`, positive: stats.cagr >= 0 },
-        { label: "Buy & Hold", value: `${stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.buyAndHoldReturnPercent)}%`, positive: stats.buyAndHoldReturnPercent >= 0 },
-        { label: "vs Buy & Hold", value: `${stats.totalReturnPercent - stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent - stats.buyAndHoldReturnPercent)}%`, positive: stats.totalReturnPercent >= stats.buyAndHoldReturnPercent },
+        { label: "Total Return", value: fmtDollar(stats.totalReturn), pct: `${stats.totalReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent)}%`, positive: stats.totalReturn >= 0, signed: true },
+        { label: "CAGR", value: `${fmt(stats.cagr)}%`, positive: stats.cagr >= 0, signed: true },
+        { label: "Buy & Hold", value: `${stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.buyAndHoldReturnPercent)}%`, positive: stats.buyAndHoldReturnPercent >= 0, signed: true },
+        { label: "vs Buy & Hold", value: `${stats.totalReturnPercent - stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent - stats.buyAndHoldReturnPercent)}%`, positive: stats.totalReturnPercent >= stats.buyAndHoldReturnPercent, signed: true },
       ],
     },
     {
       title: "Risk",
-      icon: <Shield size={14} />,
+      icon: <Shield size={14} aria-hidden="true" />,
       items: [
         { label: "Sharpe Ratio", value: fmt(stats.sharpeRatio), positive: stats.sharpeRatio > 1 },
         { label: "Sortino Ratio", value: fmt(stats.sortinoRatio), positive: stats.sortinoRatio > 1 },
-        { label: "Max Drawdown", value: `${fmt(stats.maxDrawdownPercent)}%`, positive: false, alwaysRed: true },
-        { label: "Max DD ($)", value: fmtDollar(stats.maxDrawdown), positive: false, alwaysRed: true },
+        { label: "Max Drawdown", value: `${fmt(stats.maxDrawdownPercent)}%`, positive: false },
+        { label: "Max DD ($)", value: fmtDollar(stats.maxDrawdown), positive: false },
       ],
     },
     {
       title: "Trades",
-      icon: <BarChart3 size={14} />,
+      icon: <BarChart3 size={14} aria-hidden="true" />,
       items: [
         { label: "Total Trades", value: String(stats.totalTrades) },
         { label: "Winning", value: String(stats.winningTrades), positive: true },
@@ -65,27 +67,27 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
     },
     {
       title: "Performance",
-      icon: <Target size={14} />,
+      icon: <Target size={14} aria-hidden="true" />,
       items: [
         { label: "Profit Factor", value: stats.profitFactor === Infinity ? "∞" : fmt(stats.profitFactor), positive: stats.profitFactor > 1 },
-        { label: "Avg Win", value: `+${fmtDollar(stats.avgWin)} (${fmt(stats.avgWinPercent, 1)}%)`, positive: true },
-        { label: "Avg Loss", value: `-${fmtDollar(stats.avgLoss)} (${fmt(stats.avgLossPercent, 1)}%)`, positive: false },
-        { label: "Expectancy", value: fmtDollar(stats.totalTrades > 0 ? stats.totalReturn / stats.totalTrades : 0), positive: stats.totalReturn > 0 },
+        { label: "Avg Win", value: `+${fmtDollar(stats.avgWin)} (${fmt(stats.avgWinPercent, 1)}%)`, positive: true, signed: true },
+        { label: "Avg Loss", value: `-${fmtDollar(stats.avgLoss)} (${fmt(stats.avgLossPercent, 1)}%)`, positive: false, signed: true },
+        { label: "Expectancy", value: fmtDollar(stats.totalTrades > 0 ? stats.totalReturn / stats.totalTrades : 0), positive: stats.totalReturn > 0, signed: true },
       ],
     },
     {
       title: "Extremes",
-      icon: <Zap size={14} />,
+      icon: <Zap size={14} aria-hidden="true" />,
       items: [
-        { label: "Largest Win", value: fmtDollar(stats.largestWin), positive: true },
-        { label: "Largest Loss", value: fmtDollar(stats.largestLoss), positive: false },
+        { label: "Largest Win", value: fmtDollar(stats.largestWin), positive: true, signed: true },
+        { label: "Largest Loss", value: fmtDollar(stats.largestLoss), positive: false, signed: true },
         { label: "Max Consec. Wins", value: String(stats.consecutiveWins), positive: true },
         { label: "Max Consec. Losses", value: String(stats.consecutiveLosses), positive: false },
       ],
     },
     {
       title: "Timing",
-      icon: <Clock size={14} />,
+      icon: <Clock size={14} aria-hidden="true" />,
       items: [
         { label: "Avg Hold Time", value: `${fmt(stats.avgHoldingBars, 0)} days` },
         { label: "Exposure", value: `${fmt(stats.exposurePercent, 1)}%` },
@@ -96,41 +98,40 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       {sections.map((section) => (
         <div
           key={section.title}
-          className="bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] p-4 space-y-3"
+          className="panel p-4 flex flex-col gap-3"
         >
           <div className="flex items-center gap-2">
-            <span className="text-[var(--accent-primary)]">{section.icon}</span>
-            <h4 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-              {section.title.toUpperCase()}
-            </h4>
+            <span className="text-muted">{section.icon}</span>
+            <h3 className="panel-title">
+              {section.title}
+            </h3>
           </div>
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             {section.items.map((item) => (
               <div
                 key={item.label}
-                className="flex items-center justify-between"
+                className="flex items-baseline justify-between gap-3"
               >
-                <span className="text-xs text-[var(--text-muted)]">
+                <span className="text-xs text-muted">
                   {item.label}
                 </span>
                 <span
-                  className={`text-xs font-mono font-medium ${
-                    item.positive === undefined
-                      ? "text-[var(--text-primary)]"
-                      : (item as any).alwaysRed
-                      ? "text-[var(--accent-red)]"
+                  className={`text-sm tabular-nums font-medium text-right ${
+                    // Up/down only on signed figures; unsigned values (drawdown included) stay ink.
+                    item.positive === undefined || !(item as any).signed
+                      ? "text-ink"
                       : item.positive
-                      ? "text-[var(--accent-green)]"
-                      : "text-[var(--accent-red)]"
+                      ? "text-up"
+                      : "text-down"
                   }`}
                 >
                   {item.value}
                   {"pct" in item && (
-                    <span className="ml-1 text-[10px] opacity-70">
+                    <span className="ml-1 text-xs opacity-75">
                       {(item as any).pct}
                     </span>
                   )}

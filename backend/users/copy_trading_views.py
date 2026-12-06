@@ -20,6 +20,10 @@ from .copy_trading_service import (
 )
 
 
+# Agent accounts trade over the API and their trades are never copied, so following,
+# copying or mirroring one would hold the copier's funds without doing anything.
+AGENT_LEADER_ERROR = 'AI agent accounts cannot be followed, copied or mirrored'
+
 DELAY_MAP = {'NONE': timedelta(0), '1H': timedelta(hours=1), '6H': timedelta(hours=6), '24H': timedelta(hours=24)}
 
 
@@ -85,6 +89,8 @@ class FollowTraderView(APIView):
             leader = UserProfile.objects.get(username=username)
         except UserProfile.DoesNotExist:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        if leader.is_agent:
+            return Response({'error': AGENT_LEADER_ERROR}, status=status.HTTP_400_BAD_REQUEST)
 
         if leader.id == user.id:
             return Response({'error': 'Cannot follow yourself'}, status=status.HTTP_400_BAD_REQUEST)
@@ -116,6 +122,8 @@ class StartCopyTradingView(APIView):
             leader = UserProfile.objects.get(username=username)
         except UserProfile.DoesNotExist:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        if leader.is_agent:
+            return Response({'error': AGENT_LEADER_ERROR}, status=status.HTTP_400_BAD_REQUEST)
 
         if leader.id == user.id:
             return Response({'error': 'Cannot copy yourself'}, status=status.HTTP_400_BAD_REQUEST)
@@ -234,6 +242,8 @@ class MirrorPortfolioView(APIView):
             leader = UserProfile.objects.get(username=username)
         except UserProfile.DoesNotExist:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        if leader.is_agent:
+            return Response({'error': AGENT_LEADER_ERROR}, status=status.HTTP_400_BAD_REQUEST)
 
         if leader.id == user.id:
             return Response({'error': 'Cannot mirror yourself'}, status=status.HTTP_400_BAD_REQUEST)

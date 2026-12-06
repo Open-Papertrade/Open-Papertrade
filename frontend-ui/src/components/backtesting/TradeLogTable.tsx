@@ -10,6 +10,9 @@ interface Props {
 
 type SortKey = "entryDate" | "exitDate" | "pnl" | "pnlPercent" | "holdingBars";
 
+// Shown in a cell when the backend sent no usable value.
+const NA = "n/a";
+
 // Defensive formatters — the backend sometimes returns null / NaN for edge-case trades.
 function toNum(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -34,6 +37,11 @@ function pnlIsPositive(v: unknown): boolean {
 }
 function safeStr(v: unknown): string {
   return typeof v === "string" && v.trim() ? v : "";
+}
+// "STOP_LOSS" -> "Stop loss": enum values read as sentence case in the table.
+function sentence(v: string): string {
+  const s = v.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
 export default function TradeLogTable({ trades }: Props) {
@@ -103,69 +111,62 @@ export default function TradeLogTable({ trades }: Props) {
     URL.revokeObjectURL(url);
   };
 
-  const SortHeader = ({ label, field }: { label: string; field: SortKey }) => (
-    <button
-      onClick={() => toggleSort(field)}
-      className="flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors"
+  // A sortable column head. Called as a function (not rendered as a component) so the
+  // button keeps focus when the sort changes.
+  const sortHeader = (label: string, field: SortKey, align: "left" | "right" = "left") => (
+    <th
+      scope="col"
+      className={align === "right" ? "num" : undefined}
+      aria-sort={sortKey === field ? (sortAsc ? "ascending" : "descending") : undefined}
     >
-      {label}
-      {sortKey === field && (
-        <ChevronDown
-          size={10}
-          className={`transition-transform ${sortAsc ? "rotate-180" : ""}`}
-        />
-      )}
-    </button>
+      <button
+        type="button"
+        onClick={() => toggleSort(field)}
+        className={`inline-flex items-center gap-1 rounded-sm font-medium transition-colors hover:text-ink ${
+          sortKey === field ? "text-ink-2" : "text-muted"
+        }`}
+      >
+        {label}
+        {sortKey === field && (
+          <ChevronDown
+            size={12}
+            aria-hidden="true"
+            className={`transition-transform ${sortAsc ? "rotate-180" : ""}`}
+          />
+        )}
+      </button>
+    </th>
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-[var(--text-muted)]">
+    <div>
+      <div className="panel-head">
+        <span className="text-sm text-muted tabular-nums">
           {trades.length} trades
         </span>
         <button
+          type="button"
           onClick={exportCsv}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          className="btn btn-secondary btn-sm"
         >
-          <Download size={12} /> CSV
+          <Download size={14} aria-hidden="true" /> CSV
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-[var(--border-primary)]">
-        <table className="w-full text-xs">
+      <div className="overflow-x-auto">
+        <table className="table min-w-[56rem]">
           <thead>
-            <tr className="bg-[var(--bg-muted)]">
-              <th className="px-3 py-2.5 text-left font-medium">
-                <SortHeader label="Entry" field="entryDate" />
-              </th>
-              <th className="px-3 py-2.5 text-left font-medium">
-                <SortHeader label="Exit" field="exitDate" />
-              </th>
-              <th className="px-3 py-2.5 text-left font-medium text-[var(--text-muted)]">
-                Dir
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium text-[var(--text-muted)]">
-                Entry $
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium text-[var(--text-muted)]">
-                Exit $
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium text-[var(--text-muted)]">
-                Shares
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium">
-                <SortHeader label="P/L $" field="pnl" />
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium">
-                <SortHeader label="P/L %" field="pnlPercent" />
-              </th>
-              <th className="px-3 py-2.5 text-left font-medium text-[var(--text-muted)]">
-                Reason
-              </th>
-              <th className="px-3 py-2.5 text-right font-medium">
-                <SortHeader label="Days" field="holdingBars" />
-              </th>
+            <tr>
+              {sortHeader("Entry", "entryDate")}
+              {sortHeader("Exit", "exitDate")}
+              <th scope="col">Dir</th>
+              <th scope="col" className="num">Entry $</th>
+              <th scope="col" className="num">Exit $</th>
+              <th scope="col" className="num">Shares</th>
+              {sortHeader("P/L $", "pnl", "right")}
+              {sortHeader("P/L %", "pnlPercent", "right")}
+              <th scope="col">Reason</th>
+              {sortHeader("Days", "holdingBars", "right")}
             </tr>
           </thead>
           <tbody>
@@ -177,81 +178,59 @@ export default function TradeLogTable({ trades }: Props) {
               return (
                 <tr
                   key={i}
-                  className="border-t border-[var(--border-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                  className="hover:bg-paper-3 transition-colors"
                 >
-                  <td className="px-3 py-2 font-mono text-[var(--text-secondary)]">
-                    {safeStr(t.entryDate) || "—"}
+                  <td className="text-ink-2 whitespace-nowrap">
+                    {safeStr(t.entryDate) || NA}
                   </td>
-                  <td className="px-3 py-2 font-mono text-[var(--text-secondary)]">
-                    {safeStr(t.exitDate) || "—"}
+                  <td className="text-ink-2 whitespace-nowrap">
+                    {safeStr(t.exitDate) || NA}
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     {direction ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          direction === "LONG"
-                            ? "bg-[var(--accent-green)]/20 text-[var(--accent-green)]"
-                            : "bg-[var(--accent-red)]/20 text-[var(--accent-red)]"
-                        }`}
-                      >
-                        {direction}
-                      </span>
+                      <span className="tag">{sentence(direction)}</span>
                     ) : (
-                      <span className="text-[var(--text-muted)]">—</span>
+                      <span className="text-muted">{NA}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-[var(--text-secondary)]">
-                    ${fmt(t.entryPrice, 2)}
+                  <td className="num">
+                    {toNum(t.entryPrice) === null ? <span className="text-muted">{NA}</span> : `$${fmt(t.entryPrice, 2)}`}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-[var(--text-secondary)]">
-                    ${fmt(t.exitPrice, 2)}
+                  <td className="num">
+                    {toNum(t.exitPrice) === null ? <span className="text-muted">{NA}</span> : `$${fmt(t.exitPrice, 2)}`}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-[var(--text-secondary)]">
-                    {toNum(t.shares) ?? "—"}
+                  <td className="num">
+                    {toNum(t.shares) ?? <span className="text-muted">{NA}</span>}
                   </td>
                   <td
-                    className={`px-3 py-2 text-right font-mono font-medium ${
+                    className={`num font-medium ${
                       pnlPos
-                        ? "text-[var(--accent-green)]"
+                        ? "text-up"
                         : toNum(t.pnl) === null
-                        ? "text-[var(--text-muted)]"
-                        : "text-[var(--accent-red)]"
+                        ? "text-muted"
+                        : "text-down"
                     }`}
                   >
-                    {toNum(t.pnl) === null ? "—" : `${pnlPos ? "+" : ""}$${fmt(t.pnl, 2)}`}
+                    {toNum(t.pnl) === null ? NA : `${pnlPos ? "+" : ""}$${fmt(t.pnl, 2)}`}
                   </td>
                   <td
-                    className={`px-3 py-2 text-right font-mono font-medium ${
+                    className={`num font-medium ${
                       pnlPctPos
-                        ? "text-[var(--accent-green)]"
+                        ? "text-up"
                         : toNum(t.pnlPercent) === null
-                        ? "text-[var(--text-muted)]"
-                        : "text-[var(--accent-red)]"
+                        ? "text-muted"
+                        : "text-down"
                     }`}
                   >
                     {toNum(t.pnlPercent) === null
-                      ? "—"
+                      ? NA
                       : `${fmtSigned(t.pnlPercent, 2)}%`}
                   </td>
-                  <td className="px-3 py-2">
-                    {exitReason ? (
-                      <span
-                        className={`text-[10px] font-medium ${
-                          exitReason === "STOP_LOSS"
-                            ? "text-[var(--accent-red)]"
-                            : exitReason === "TAKE_PROFIT"
-                            ? "text-[var(--accent-green)]"
-                            : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        {exitReason.replace(/_/g, " ")}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-[var(--text-muted)]">—</span>
-                    )}
+                  <td className="text-ink-2 whitespace-nowrap">
+                    {exitReason ? sentence(exitReason) : <span className="text-muted">{NA}</span>}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono text-[var(--text-muted)]">
-                    {toNum(t.holdingBars) !== null ? `${toNum(t.holdingBars)}d` : "—"}
+                  <td className="num text-muted">
+                    {toNum(t.holdingBars) !== null ? `${toNum(t.holdingBars)}d` : NA}
                   </td>
                 </tr>
               );
@@ -261,21 +240,23 @@ export default function TradeLogTable({ trades }: Props) {
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-3 px-4 py-3 border-t border-rule">
           <button
+            type="button"
             disabled={page === 0}
             onClick={() => setPage(page - 1)}
-            className="px-3 py-1 text-xs rounded bg-[var(--bg-muted)] text-[var(--text-secondary)] disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
+            className="btn btn-secondary btn-sm"
           >
             Prev
           </button>
-          <span className="text-xs text-[var(--text-muted)]">
+          <span className="text-xs text-muted tabular-nums">
             {page + 1} / {totalPages}
           </span>
           <button
+            type="button"
             disabled={page >= totalPages - 1}
             onClick={() => setPage(page + 1)}
-            className="px-3 py-1 text-xs rounded bg-[var(--bg-muted)] text-[var(--text-secondary)] disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
+            className="btn btn-secondary btn-sm"
           >
             Next
           </button>

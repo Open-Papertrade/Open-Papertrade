@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { IChartApi, ISeriesApi, SeriesType, Time } from "lightweight-charts";
-import { Drawing, DrawingTool, PricePoint } from "./types";
+import { color, onThemeChange } from "@/lib/theme";
+import { Drawing, DrawingTool, PricePoint, resolveColor } from "./types";
 
 interface DrawingCanvasProps {
   chart: IChartApi | null;
@@ -15,7 +16,9 @@ interface DrawingCanvasProps {
 }
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const FIB_COLORS = ["#EF4444", "#F59E0B", "#FFD700", "#10B981", "#06B6D4", "#A855F7", "#EC4899"];
+// Token names, resolved per render: the 0% and 100% bounds are reference lines in muted,
+// the levels between take the series ramp in order.
+const FIB_COLORS = ["muted", "series-1", "series-2", "series-3", "series-4", "series-5", "muted"];
 
 export default function DrawingCanvas({
   chart,
@@ -24,7 +27,7 @@ export default function DrawingCanvas({
   activeTool,
   drawings,
   onDrawingComplete,
-  defaultColor = "#FF5C00",
+  defaultColor = "ink",
 }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inProgressRef = useRef<{ start: PricePoint | null }>({ start: null });
@@ -71,10 +74,16 @@ export default function DrawingCanvas({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
+    // Colours come from the theme on every render, so a theme flip only needs a re-render.
+    const font = getComputedStyle(canvas).fontFamily;
+    const labelColor = color("muted");
+    const handleFill = color("paper-2");
+
     // Render persisted drawings
     for (const d of drawings) {
-      ctx.strokeStyle = d.color;
-      ctx.fillStyle = d.color;
+      const stroke = resolveColor(d.color);
+      ctx.strokeStyle = stroke;
+      ctx.fillStyle = stroke;
       ctx.lineWidth = 1.5;
 
       if (d.tool === "trendline") {
@@ -85,8 +94,8 @@ export default function DrawingCanvas({
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
           ctx.stroke();
-          drawHandle(ctx, a.x, a.y, d.color);
-          drawHandle(ctx, b.x, b.y, d.color);
+          drawHandle(ctx, a.x, a.y, stroke, handleFill);
+          drawHandle(ctx, b.x, b.y, stroke, handleFill);
         }
       } else if (d.tool === "rectangle") {
         const a = pricePointToPixel(d.start);
@@ -96,9 +105,12 @@ export default function DrawingCanvas({
           const y = Math.min(a.y, b.y);
           const w = Math.abs(b.x - a.x);
           const h = Math.abs(b.y - a.y);
-          ctx.fillStyle = `${d.color}22`;
+          // A faint wash of the stroke colour; globalAlpha works for token and saved literal colours alike.
+          ctx.globalAlpha = 0.13;
+          ctx.fillStyle = stroke;
           ctx.fillRect(x, y, w, h);
-          ctx.strokeStyle = d.color;
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = stroke;
           ctx.strokeRect(x, y, w, h);
         }
       } else if (d.tool === "fibonacci") {
@@ -114,21 +126,20 @@ export default function DrawingCanvas({
             const price = highPrice - range * level;
             const y = priceSeries?.priceToCoordinate(price);
             if (y === null || y === undefined) return;
-            ctx.strokeStyle = FIB_COLORS[i];
-            ctx.fillStyle = FIB_COLORS[i];
+            ctx.strokeStyle = color(FIB_COLORS[i]);
             ctx.beginPath();
             ctx.moveTo(x1, y);
             ctx.lineTo(x2, y);
             ctx.stroke();
-            ctx.font = "10px 'DM Mono', monospace";
-            ctx.fillText(
-              `${(level * 100).toFixed(1)}% · ${price.toFixed(2)}`,
-              x2 + 4,
-              y - 2
-            );
+            // The level and its price, as two labels with a gap between them.
+            const levelLabel = `${(level * 100).toFixed(1)}%`;
+            ctx.font = `12px ${font}`;
+            ctx.fillStyle = labelColor;
+            ctx.fillText(levelLabel, x2 + 4, y - 2);
+            ctx.fillText(price.toFixed(2), x2 + 4 + ctx.measureText(levelLabel).width + 8, y - 2);
           });
           // Outline
-          ctx.strokeStyle = d.color;
+          ctx.strokeStyle = stroke;
           ctx.setLineDash([4, 4]);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
@@ -139,8 +150,8 @@ export default function DrawingCanvas({
       } else if (d.tool === "text") {
         const p = pricePointToPixel(d.point);
         if (p) {
-          ctx.font = "12px 'DM Mono', monospace";
-          ctx.fillStyle = d.color;
+          ctx.font = `12px ${font}`;
+          ctx.fillStyle = stroke;
           ctx.fillText(d.text, p.x + 6, p.y);
           ctx.beginPath();
           ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
@@ -155,7 +166,7 @@ export default function DrawingCanvas({
     if (inProgress && mouse && (activeTool === "trendline" || activeTool === "rectangle" || activeTool === "fibonacci")) {
       const a = pricePointToPixel(inProgress);
       if (a) {
-        ctx.strokeStyle = defaultColor;
+        ctx.strokeStyle = resolveColor(defaultColor);
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 5]);
         if (activeTool === "trendline") {
@@ -202,6 +213,9 @@ export default function DrawingCanvas({
   useEffect(() => {
     render();
   }, [drawings, activeTool, render]);
+
+  // Redraw in the new mode's colours when html.light flips
+  useEffect(() => onThemeChange(render), [render]);
 
   // Mouse handlers
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -309,6 +323,8 @@ export default function DrawingCanvas({
   return (
     <canvas
       ref={canvasRef}
+      role="img"
+      aria-label={`Chart drawings: ${drawings.length}`}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       className={`absolute inset-0 ${interactive ? "cursor-crosshair" : "pointer-events-none"}`}
@@ -317,10 +333,10 @@ export default function DrawingCanvas({
   );
 }
 
-function drawHandle(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
+function drawHandle(ctx: CanvasRenderingContext2D, x: number, y: number, stroke: string, fill: string) {
   ctx.save();
-  ctx.fillStyle = "#0a0a0a";
-  ctx.strokeStyle = color;
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(x, y, 3, 0, Math.PI * 2);

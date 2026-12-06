@@ -41,82 +41,80 @@ export default function CopyRelationshipCard({
   const invested = r.stats?.invested ?? r.allocatedFunds - r.remainingFunds;
 
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-4 hover:border-[var(--border-muted)] transition-colors">
+    <div className="panel p-5 flex flex-col gap-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div
-          className="flex items-center gap-3 cursor-pointer"
+          className="flex items-center gap-3 min-w-0 cursor-pointer rounded-md -m-1 p-1 hover:bg-paper-3 transition-colors"
           onClick={() => router.push(`/copy-trading/${r.leader.username}`)}
         >
-          <div className="w-10 h-10 rounded-full bg-[var(--bg-muted)] flex items-center justify-center">
-            {r.leader.avatarUrl ? (
-              <img src={r.leader.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover" />
-            ) : (
-              <span className="text-sm font-bold text-[var(--text-muted)]">
-                {r.leader.name?.slice(0, 2).toUpperCase()}
-              </span>
-            )}
-          </div>
-          <div>
-            <div className="text-sm font-medium text-[var(--text-primary)] flex items-center gap-2">
-              {r.leader.name}
-              <ChevronRight size={12} className="text-[var(--text-dim)]" />
+          {r.leader.avatarUrl ? (
+            <img src={r.leader.avatarUrl} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
+          ) : (
+            <span className="avatar w-10 h-10 text-sm" aria-hidden="true">
+              {r.leader.name?.slice(0, 2).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-ink flex items-center gap-1.5">
+              <span className="truncate">{r.leader.name}</span>
+              <ChevronRight size={13} aria-hidden="true" className="text-muted shrink-0" />
             </div>
-            <div className="text-xs text-[var(--text-muted)]">@{r.leader.username}</div>
+            <div className="text-xs text-muted truncate">@{r.leader.username}</div>
           </div>
         </div>
 
         <span
-          className={`px-2 py-0.5 text-[10px] font-bold rounded ${
+          className={`tag shrink-0 ${
             isActive
-              ? "bg-[var(--accent-green)]/20 text-[var(--accent-green)]"
+              ? "tag-accent"
               : isPaused
-              ? "bg-yellow-500/20 text-yellow-400"
-              : "bg-[var(--bg-muted)] text-[var(--text-dim)]"
+              ? "tag-warn"
+              : ""
           }`}
         >
-          {r.status}
+          {r.status.charAt(0) + r.status.slice(1).toLowerCase()}
         </span>
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-3 gap-3">
-        <div>
-          <div className="text-[10px] text-[var(--text-dim)]">Allocated</div>
-          <div className="text-sm font-mono font-semibold text-[var(--text-primary)]">
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="label">Allocated</span>
+          <span className="text-sm tabular-nums font-semibold text-ink">
             ${r.allocatedFunds.toLocaleString()}
-          </div>
+          </span>
         </div>
-        <div>
-          <div className="text-[10px] text-[var(--text-dim)]">Remaining</div>
-          <div className="text-sm font-mono font-semibold text-[var(--text-secondary)]">
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="label">Remaining</span>
+          <span className="text-sm tabular-nums font-semibold text-ink-2">
             ${r.remainingFunds.toLocaleString()}
-          </div>
+          </span>
         </div>
-        <div>
-          <div className="text-[10px] text-[var(--text-dim)]">Invested</div>
-          <div className="text-sm font-mono font-semibold text-[var(--accent-primary)]">
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="label">Invested</span>
+          <span className="text-sm tabular-nums font-semibold text-ink">
             ${invested.toLocaleString()}
-          </div>
+          </span>
         </div>
       </div>
 
       {/* Trade stats */}
       {r.stats && (
-        <div className="flex items-center gap-4 text-[10px]">
-          <span className="text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+          <span className="text-muted">
             {r.stats.totalCopyTrades} trades
           </span>
-          <span className="text-[var(--accent-green)]">
+          <span className="text-ink-2">
             {r.stats.executed} executed
           </span>
           {r.stats.failed > 0 && (
-            <span className="text-[var(--accent-red)]">
+            <span className="text-error">
               {r.stats.failed} failed
             </span>
           )}
           {r.stats.pending > 0 && (
-            <span className="text-yellow-400">
+            <span className="text-warn">
               {r.stats.pending} pending
             </span>
           )}
@@ -131,28 +129,31 @@ export default function CopyRelationshipCard({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2 pt-2 border-t border-[var(--border-primary)]">
+      <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-rule">
         {isActive && (
           <button
+            type="button"
             onClick={() => onPause(r.id)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-medium rounded-lg bg-[var(--bg-muted)] text-yellow-400 hover:bg-yellow-500/10 transition-colors"
+            className="btn btn-secondary btn-sm"
           >
-            <Pause size={10} /> Pause
+            <Pause size={13} aria-hidden="true" /> Pause
           </button>
         )}
         {isPaused && (
           <button
+            type="button"
             onClick={() => onResume(r.id)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-medium rounded-lg bg-[var(--accent-green)]/10 text-[var(--accent-green)] hover:bg-[var(--accent-green)]/20 transition-colors"
+            className="btn btn-secondary btn-sm"
           >
-            <Play size={10} /> Resume
+            <Play size={13} aria-hidden="true" /> Resume
           </button>
         )}
         <button
+          type="button"
           onClick={() => onStop(r.id)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-medium rounded-lg bg-[var(--accent-red)]/10 text-[var(--accent-red)] hover:bg-[var(--accent-red)]/20 transition-colors"
+          className="btn btn-danger btn-sm"
         >
-          <Square size={10} /> Stop
+          <Square size={13} aria-hidden="true" /> Stop
         </button>
       </div>
     </div>
@@ -161,7 +162,7 @@ export default function CopyRelationshipCard({
 
 function Badge({ label }: { label: string }) {
   return (
-    <span className="px-2 py-0.5 text-[9px] font-medium rounded bg-[var(--bg-muted)] text-[var(--text-dim)]">
+    <span className="tag tabular-nums">
       {label}
     </span>
   );

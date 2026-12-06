@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Loader2, FileSearch, Send, ExternalLink, AlertTriangle, Sparkles, Plus, CheckCircle2, XCircle, Trash2 } from "lucide-react";
+import { Loader2, Send, ExternalLink, AlertTriangle, Sparkles, Plus, CheckCircle2, XCircle, Trash2, CornerDownRight } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import { API_HOST } from "@/lib/api";
@@ -206,8 +206,8 @@ export default function FilingsPage() {
             href={found?.source_url || "#"}
             target="_blank"
             rel="noreferrer"
-            className="text-[var(--accent-primary)] hover:underline font-medium"
-            title={found ? `${found.company_ticker} ${found.filing_form} · ${found.section_name}` : `Source ${n}`}
+            className="font-semibold tabular-nums text-ink-2 hover:text-ink hover:underline underline-offset-2 rounded-sm"
+            title={found ? `${found.company_ticker} ${found.filing_form}, ${found.section_name}` : `Source ${n}`}
           >
             [{n}]
           </a>
@@ -217,147 +217,166 @@ export default function FilingsPage() {
   };
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Filings Research"
-          subtitle="Ask questions about SEC filings — every answer cites its sources"
+          subtitle="Ask questions about SEC filings: every answer cites its sources"
         />
 
         <div className="flex flex-col gap-6">
-          <div className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-5">
-            <label className="text-xs uppercase tracking-wide text-[var(--text-muted)] mb-2 block">
+          {/* Ask */}
+          <section className="panel p-5" aria-label="Ask a question">
+            <label htmlFor="filings-question" className="field-label">
               Your question
             </label>
             <textarea
+              id="filings-question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(); }}
               placeholder="e.g., How has Tesla described production capacity constraints?"
               rows={3}
-              className="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] resize-none"
+              className="field resize-none"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
-              <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={useHybrid} onChange={(e) => setUseHybrid(e.target.checked)} className="accent-[var(--accent-primary)]" />
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-2">
+                <label className="flex items-center gap-1.5 min-h-8 cursor-pointer">
+                  <input type="checkbox" checked={useHybrid} onChange={(e) => setUseHybrid(e.target.checked)} className="accent-accent" />
                   Hybrid (dense + BM25)
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={useRerank} onChange={(e) => setUseRerank(e.target.checked)} className="accent-[var(--accent-primary)]" />
+                <label className="flex items-center gap-1.5 min-h-8 cursor-pointer">
+                  <input type="checkbox" checked={useRerank} onChange={(e) => setUseRerank(e.target.checked)} className="accent-accent" />
                   Cross-encoder rerank
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={useAgent} onChange={(e) => setUseAgent(e.target.checked)} className="accent-[var(--accent-primary)]" />
-                  <Sparkles size={12} /> Agentic mode
+                <label className="flex items-center gap-1.5 min-h-8 cursor-pointer">
+                  <input type="checkbox" checked={useAgent} onChange={(e) => setUseAgent(e.target.checked)} className="accent-accent" />
+                  <Sparkles size={12} aria-hidden="true" className="text-muted" /> Agentic mode
                 </label>
               </div>
 
               <button
+                type="button"
                 onClick={submit}
                 disabled={loading || !question.trim()}
-                className="flex items-center gap-2 bg-[var(--accent-primary)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+                className="btn btn-primary"
               >
-                {loading ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                {loading ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <Send size={15} aria-hidden="true" />}
                 Ask
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 mt-4">
+            {/* Example questions: a list of rows that fill the box above; long questions wrap like text */}
+            <ul className="mt-4 flex flex-col border-t border-rule" aria-label="Example questions">
               {SAMPLE_QUESTIONS.map(q => (
-                <button
-                  key={q}
-                  onClick={() => setQuestion(q)}
-                  className="text-xs px-2.5 py-1 rounded-full border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition"
-                >
-                  {q}
-                </button>
+                <li key={q} className="border-b border-rule last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => setQuestion(q)}
+                    className="flex w-[calc(100%+1rem)] items-start gap-2.5 py-2.5 px-2 -mx-2 text-left text-sm text-ink-2 rounded-sm hover:bg-paper-3 hover:text-ink transition-colors"
+                  >
+                    <CornerDownRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-muted" />
+                    <span className="block min-w-0">{q}</span>
+                  </button>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
 
-          <div className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Plus size={14} className="text-[var(--accent-primary)]" />
-              <div className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
+          {/* Add a filing */}
+          <section className="panel" aria-labelledby="filings-ingest-title">
+            <div className="panel-head">
+              <h2 id="filings-ingest-title" className="panel-title">
                 Add a filing by URL
-              </div>
+              </h2>
             </div>
 
-            <div className="flex gap-2">
-              <input
-                type="url"
-                value={ingestUrl}
-                onChange={(e) => setIngestUrl(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") submitIngest(); }}
-                placeholder="https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm"
-                className="flex-1 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-              />
-              <button
-                onClick={submitIngest}
-                disabled={ingestSubmitting || !ingestUrl.trim()}
-                className="flex items-center gap-1.5 bg-[var(--bg-primary)] hover:border-[var(--accent-primary)] border border-[var(--border-primary)] text-[var(--text-primary)] text-xs font-medium px-3 py-2 rounded-lg transition disabled:opacity-40"
-              >
-                {ingestSubmitting ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                Ingest
-              </button>
-            </div>
-
-            <p className="text-[11px] text-[var(--text-muted)]">
-              Paste any SEC EDGAR filing URL (10-K, 10-Q, 8-K). Ingestion runs in the background and takes 30–120 seconds.
-            </p>
-
-            {ingestError && (
-              <div className="text-xs text-red-400 flex items-center gap-1.5">
-                <AlertTriangle size={12} /> {ingestError}
+            <div className="panel-body flex flex-col gap-3">
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={ingestUrl}
+                  onChange={(e) => setIngestUrl(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") submitIngest(); }}
+                  placeholder="https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm"
+                  aria-labelledby="filings-ingest-title"
+                  aria-describedby="filings-ingest-help"
+                  aria-invalid={ingestError ? true : undefined}
+                  className="field flex-1 min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={submitIngest}
+                  disabled={ingestSubmitting || !ingestUrl.trim()}
+                  className="btn btn-secondary"
+                >
+                  {ingestSubmitting ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <Plus size={14} aria-hidden="true" />}
+                  Ingest
+                </button>
               </div>
-            )}
 
-            {jobs.length > 0 && (
-              <div className="pt-2 border-t border-[var(--border-primary)] space-y-1.5">
-                {jobs.map(j => (
-                  <div key={j.id} className="flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      {j.status === "success" && <CheckCircle2 size={12} className="text-green-500 shrink-0" />}
-                      {j.status === "failed" && <XCircle size={12} className="text-red-500 shrink-0" />}
-                      {(j.status === "pending" || j.status === "running") && <Loader2 size={12} className="animate-spin text-[var(--accent-primary)] shrink-0" />}
-                      <span className="text-[var(--text-secondary)] truncate">
-                        {j.filing
-                          ? `${j.filing.company_ticker} · ${j.filing.form_type} · ${j.filing.filed_date}`
-                          : j.url.split("/").slice(-2).join("/")}
+              <p id="filings-ingest-help" className="text-xs text-muted">
+                Paste any SEC EDGAR filing URL (10-K, 10-Q, 8-K). Ingestion runs in the background and takes 30–120 seconds.
+              </p>
+
+              {ingestError && (
+                <p role="alert" className="field-error mt-0 flex items-center gap-1.5">
+                  <AlertTriangle size={13} aria-hidden="true" className="shrink-0" /> {ingestError}
+                </p>
+              )}
+
+              {jobs.length > 0 && (
+                <ul className="pt-3 border-t border-rule flex flex-col gap-2">
+                  {jobs.map(j => (
+                    <li key={j.id} className="flex items-center justify-between gap-3 min-h-6 text-xs">
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        {j.status === "success" && <CheckCircle2 size={13} role="img" aria-label="Ingested" className="text-success shrink-0" />}
+                        {j.status === "failed" && <XCircle size={13} role="img" aria-label="Failed" className="text-error shrink-0" />}
+                        {(j.status === "pending" || j.status === "running") && <Loader2 size={13} role="img" aria-label="In progress" className="animate-spin text-accent shrink-0" />}
+                        {j.filing ? (
+                          <span className="flex items-baseline gap-2 min-w-0">
+                            <span className="ticker">{j.filing.company_ticker}</span>
+                            <span className="text-ink-2">{j.filing.form_type}</span>
+                            <span className="text-muted tabular-nums truncate">{j.filing.filed_date}</span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-2 truncate">{j.url.split("/").slice(-2).join("/")}</span>
+                        )}
+                      </div>
+                      <span className="text-muted tabular-nums shrink-0 max-w-[55%] truncate text-right">
+                        {j.status === "success"
+                          ? `${j.chunk_count} chunks`
+                          : j.status === "failed"
+                          ? (j.error.slice(0, 60) || "failed")
+                          : (j.progress || j.status)}
                       </span>
-                    </div>
-                    <span className="text-[var(--text-muted)] text-[10px] shrink-0">
-                      {j.status === "success"
-                        ? `${j.chunk_count} chunks`
-                        : j.status === "failed"
-                        ? (j.error.slice(0, 60) || "failed")
-                        : (j.progress || j.status)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
 
+          {/* Ingested filings */}
           {filings.length > 0 && (
-            <div className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
-                  Ingested filings ({filings.length})
-                </div>
+            <section className="panel overflow-hidden" aria-labelledby="filings-list-title">
+              <div className="panel-head">
+                <h2 id="filings-list-title" className="panel-title">
+                  Ingested filings <span className="font-normal text-muted tabular-nums">({filings.length})</span>
+                </h2>
               </div>
-              <div className="divide-y divide-[var(--border-primary)]">
+              <ul>
                 {filings.map(f => (
-                  <div key={f.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="font-semibold text-[var(--text-primary)] text-sm w-16 shrink-0">{f.company_ticker}</span>
-                      <span className="text-xs text-[var(--text-secondary)] w-14 shrink-0">{f.form_type}</span>
-                      <span className="text-xs text-[var(--text-muted)] w-24 shrink-0">{f.filed_date}</span>
-                      <span className="text-xs text-[var(--text-muted)] truncate">
-                        {f.chunk_count} chunks · {f.section_count} sections
+                  <li key={f.id} className="list-row justify-between">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0 flex-1">
+                      <span className="ticker text-sm sm:w-16 shrink-0">{f.company_ticker}</span>
+                      <span className="text-xs text-ink-2 sm:w-14 shrink-0">{f.form_type}</span>
+                      <span className="text-xs text-muted tabular-nums sm:w-24 shrink-0">{f.filed_date}</span>
+                      <span className="flex gap-3 min-w-0 basis-full sm:basis-auto text-xs text-muted tabular-nums">
+                        <span>{f.chunk_count} chunks</span>
+                        <span>{f.section_count} sections</span>
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -365,95 +384,101 @@ export default function FilingsPage() {
                         href={f.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition"
+                        className="btn btn-ghost btn-icon"
                         title="Open source filing on sec.gov"
+                        aria-label={`Open ${f.company_ticker} ${f.form_type} on sec.gov`}
                       >
-                        <ExternalLink size={13} />
+                        <ExternalLink size={14} aria-hidden="true" />
                       </a>
                       <button
+                        type="button"
                         onClick={() => deleteFiling(f)}
                         disabled={deletingId === f.id}
-                        className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--accent-red)] hover:bg-[var(--accent-red)]/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="btn btn-ghost btn-icon hover:text-down"
                         title="Delete this filing"
+                        aria-label={`Delete ${f.company_ticker} ${f.form_type} (${f.filed_date})`}
                       >
-                        {deletingId === f.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                        {deletingId === f.id ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <Trash2 size={14} aria-hidden="true" />}
                       </button>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
 
           {error && (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 flex items-start gap-2 text-sm text-red-400">
-              <AlertTriangle size={16} className="mt-0.5" />
+            <div role="alert" className="notice notice-error">
+              <AlertTriangle size={16} aria-hidden="true" className="text-error shrink-0 mt-0.5" />
               <div>{error}</div>
             </div>
           )}
 
+          {/* Answer */}
           {result && (
-            <div className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)] p-5 space-y-4">
-              <div className="flex items-center gap-2">
-                <FileSearch size={16} className="text-[var(--accent-primary)]" />
-                <div className="text-xs uppercase tracking-wide text-[var(--text-muted)]">
+            <section className="panel" aria-labelledby="filings-answer-title">
+              <div className="panel-head flex-wrap">
+                <h2 id="filings-answer-title" className="panel-title">
                   Answer
-                </div>
-                <div className="text-xs text-[var(--text-muted)] ml-auto">
-                  confidence: <span className="text-[var(--text-primary)]">{result.confidence}</span>
-                  {result.declined && <span className="ml-2 text-yellow-500">declined</span>}
+                </h2>
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <span>Confidence: <span className="text-ink">{result.confidence}</span></span>
+                  {result.declined && <span className="tag tag-warn">Declined</span>}
                 </div>
               </div>
 
-              <div className="text-sm leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                {renderAnswerWithCitations(result.answer, result.citations)}
-              </div>
+              <div className="panel-body flex flex-col gap-5">
+                <div className="max-w-[70ch] text-sm leading-relaxed text-ink whitespace-pre-wrap">
+                  {renderAnswerWithCitations(result.answer, result.citations)}
+                </div>
 
-              {result.trace && (
-                <details className="text-xs text-[var(--text-muted)]">
-                  <summary className="cursor-pointer">Agent plan ({result.trace.subquestions.length} sub-questions)</summary>
-                  <ul className="mt-2 space-y-1 list-disc list-inside">
-                    {result.trace.subquestions.map((s, i) => (
-                      <li key={i}>
-                        <span className="text-[var(--text-primary)]">{s.question}</span>
-                        {s.tickers.length > 0 && (
-                          <span className="ml-1 text-[var(--accent-primary)]">[{s.tickers.join(", ")}]</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
+                {result.trace && (
+                  <details className="text-xs text-muted">
+                    <summary className="cursor-pointer w-fit font-medium text-ink-2 hover:text-ink rounded-sm">
+                      Agent plan ({result.trace.subquestions.length} sub-questions)
+                    </summary>
+                    <ul className="mt-2 max-w-[70ch] space-y-1 list-disc list-inside">
+                      {result.trace.subquestions.map((s, i) => (
+                        <li key={i}>
+                          <span className="text-ink">{s.question}</span>
+                          {s.tickers.length > 0 && (
+                            <span className="ml-1 text-muted">[{s.tickers.join(", ")}]</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
 
-              {result.citations.length > 0 && (
-                <div className="pt-3 border-t border-[var(--border-primary)]">
-                  <div className="text-xs uppercase tracking-wide text-[var(--text-muted)] mb-2">
-                    Citations
-                  </div>
-                  <div className="space-y-2">
-                    {result.citations.map(c => (
-                      <div key={c.index} className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] p-3 text-xs">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[var(--accent-primary)]">[{c.index}]</span>
-                            <span className="font-semibold text-[var(--text-primary)]">{c.company_ticker}</span>
-                            <span className="text-[var(--text-muted)]">{c.filing_form}</span>
-                            <span className="text-[var(--text-muted)]">{c.filing_date}</span>
-                            <span className="text-[var(--text-muted)]">· {c.section_name}</span>
+                {result.citations.length > 0 && (
+                  <div className="pt-4 border-t border-rule">
+                    <h3 className="label mb-2">
+                      Citations
+                    </h3>
+                    <ol className="flex flex-col gap-2">
+                      {result.citations.map(c => (
+                        <li key={c.index} className="well p-3 text-xs">
+                          <div className="flex items-start justify-between gap-3 mb-1.5">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                              <span className="font-semibold tabular-nums text-muted">[{c.index}]</span>
+                              <span className="ticker">{c.company_ticker}</span>
+                              <span className="text-ink-2">{c.filing_form}</span>
+                              <span className="text-muted tabular-nums">{c.filing_date}</span>
+                              <span className="text-muted">{c.section_name}</span>
+                            </div>
+                            <a href={c.source_url} target="_blank" rel="noreferrer"
+                               className="shrink-0 inline-flex items-center gap-1 font-medium text-ink-2 hover:text-ink hover:underline underline-offset-2 rounded-sm">
+                              Source <ExternalLink size={11} aria-hidden="true" />
+                            </a>
                           </div>
-                          <a href={c.source_url} target="_blank" rel="noreferrer"
-                             className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition inline-flex items-center gap-1">
-                            source <ExternalLink size={11} />
-                          </a>
-                        </div>
-                        <div className="text-[var(--text-secondary)] leading-relaxed">{c.snippet}</div>
-                      </div>
-                    ))}
+                          <p className="max-w-[70ch] text-ink-2 leading-relaxed">{c.snippet}</p>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
-                </div>
-              )}
-
-            </div>
+                )}
+              </div>
+            </section>
           )}
         </div>
       </main>

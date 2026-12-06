@@ -4,10 +4,10 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { domToPng } from "modern-screenshot";
 import { jsPDF } from "jspdf";
 import {
-  Download,
+  Check,
+  AlertTriangle,
   FileImage,
   FileText,
-  Share2,
   X,
   Linkedin,
   Twitter,
@@ -206,57 +206,47 @@ export default function ReportsPage() {
     : null;
 
   return (
-    <div className="flex h-screen bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-7 py-8 px-10 overflow-auto">
+      <main className="app-main">
           <PageHeader
             title="Reports"
             subtitle="Shareable trading report cards"
           />
 
           {/* Tabs */}
-          <div className="flex gap-3">
-            {tabConfig.map(({ id, label, desc, icon: Icon }) => {
-              const isActive = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  onClick={() => { setReportData(null); setActiveTab(id); }}
-                  className={`group relative flex items-center gap-3 px-5 py-3.5 rounded-xl text-left transition-all duration-200 border ${
-                    isActive
-                      ? "bg-[var(--accent-primary)]/10 border-[var(--accent-primary)]/30 shadow-[0_0_20px_rgba(255,92,0,0.08)]"
-                      : "bg-[var(--bg-card)] border-[var(--border-primary)] hover:border-[var(--border-muted)] hover:bg-[var(--bg-hover)]"
-                  }`}
-                >
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-                    isActive ? "bg-[var(--accent-primary)]/15" : "bg-[var(--bg-card-inner)]"
-                  }`}>
-                    <Icon size={18} className={isActive ? "text-[var(--accent-primary)]" : "text-[var(--text-muted)]"} />
-                  </div>
-                  <div>
-                    <span className={`block text-sm font-semibold transition-colors ${
-                      isActive ? "text-[var(--accent-primary)]" : "text-[var(--text-primary)]"
-                    }`}>
-                      {label}
-                    </span>
-                    <span className="block text-[11px] text-[var(--text-muted)] mt-0.5">{desc}</span>
-                  </div>
-                  {isActive && (
-                    <div className="absolute bottom-0 left-4 right-4 h-[2px] rounded-full bg-[var(--accent-primary)]" />
-                  )}
-                </button>
-              );
-            })}
+          <div className="flex flex-col gap-3">
+            <div className="tabs" role="tablist" aria-label="Report period">
+              {tabConfig.map(({ id, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    key={id}
+                    onClick={() => { setReportData(null); setActiveTab(id); }}
+                    className={`tab ${isActive ? "is-active" : ""}`}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-sm text-muted">
+              {tabConfig.find((t) => t.id === activeTab)?.desc}
+            </p>
           </div>
 
           {/* Loading state */}
           {loading && (
-            <div className="flex flex-col items-center justify-center py-32">
-              <Loader2 size={40} className="text-[var(--accent-primary)] animate-spin mb-4" />
-              <p className="text-base font-medium text-[var(--text-primary)]">
-                Generating your {tabLabel} report...
+            <div className="empty py-24" role="status">
+              <Loader2 size={28} aria-hidden="true" className="text-accent animate-spin mb-1" />
+              <p className="empty-title">
+                Generating your {tabLabel} report…
               </p>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
+              <p className="text-sm text-muted">
                 Crunching your trading data
               </p>
             </div>
@@ -264,17 +254,18 @@ export default function ReportsPage() {
 
           {/* Error state */}
           {!loading && error && (
-            <div className="flex flex-col items-center justify-center py-32">
-              <div className="w-16 h-16 rounded-2xl bg-[#EF4444]/10 flex items-center justify-center mb-4">
-                <X size={28} className="text-[#EF4444]" />
+            <div role="alert" className="notice notice-error flex-wrap items-center">
+              <AlertTriangle size={16} aria-hidden="true" className="text-error shrink-0" />
+              <div className="flex-1 min-w-48">
+                <p className="font-semibold">
+                  Failed to load report
+                </p>
+                <p className="text-sm text-muted">{error}</p>
               </div>
-              <p className="text-base font-medium text-[var(--text-primary)]">
-                Failed to load report
-              </p>
-              <p className="text-sm text-[var(--text-muted)] mt-1">{error}</p>
               <button
+                type="button"
                 onClick={() => setRetryKey((k) => k + 1)}
-                className="mt-4 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity"
+                className="btn btn-secondary btn-sm"
               >
                 Try again
               </button>
@@ -283,14 +274,12 @@ export default function ReportsPage() {
 
           {/* Locked state */}
           {!loading && !error && locked && (
-            <div className="flex flex-col items-center justify-center py-32">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--accent-primary)]/10 flex items-center justify-center mb-4">
-                <Lock size={28} className="text-[var(--accent-primary)]" />
-              </div>
-              <p className="text-base font-medium text-[var(--text-primary)]">
+            <div className="empty py-24">
+              <Lock size={28} aria-hidden="true" className="text-muted mb-1" />
+              <p className="empty-title">
                 Report not yet available
               </p>
-              <p className="text-sm text-[var(--text-muted)] mt-1 text-center max-w-sm">
+              <p className="text-sm text-muted max-w-sm">
                 {locked}
               </p>
             </div>
@@ -298,36 +287,37 @@ export default function ReportsPage() {
 
           {/* Empty state */}
           {!loading && !error && !locked && empty && (
-            <div className="flex flex-col items-center justify-center py-32">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--accent-primary)]/10 flex items-center justify-center mb-4">
-                <BarChart3 size={28} className="text-[var(--accent-primary)]" />
-              </div>
-              <p className="text-base font-medium text-[var(--text-primary)]">
+            <div className="empty py-24">
+              <BarChart3 size={28} aria-hidden="true" className="text-muted mb-1" />
+              <p className="empty-title">
                 No trades found for this period
               </p>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
+              <p className="text-sm text-muted">
                 Start trading to generate your {tabLabel} report
               </p>
             </div>
           )}
 
-          {/* Report preview */}
+          {/* Report preview: the card scrolls sideways inside its row on narrow screens.
+              The hairline frame sits outside reportRef, so the exported image is unchanged. */}
           {!loading && !error && !empty && !locked && reportData && (
-            <div className="flex justify-center">
-              <div
-                ref={reportRef}
-                className="rounded-2xl overflow-hidden shadow-2xl"
-                style={{ maxWidth: 1080 }}
-              >
-                {activeTab === "Weekly" && (
-                  <WeeklyReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
-                )}
-                {activeTab === "Monthly" && (
-                  <MonthlyReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
-                )}
-                {activeTab === "Yearly Wrapped" && (
-                  <WrappedReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
-                )}
+            <div className="overflow-x-auto">
+              <div className="mx-auto w-fit rounded-[9px] border border-rule">
+                <div
+                  ref={reportRef}
+                  className="rounded-2xl overflow-hidden"
+                  style={{ maxWidth: 1080 }}
+                >
+                  {activeTab === "Weekly" && (
+                    <WeeklyReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
+                  )}
+                  {activeTab === "Monthly" && (
+                    <MonthlyReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
+                  )}
+                  {activeTab === "Yearly Wrapped" && (
+                    <WrappedReport {...reportData} username={user.username} initials={user.initials} avatarUrl={resolvedAvatar} onShare={handleShare} />
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -336,103 +326,110 @@ export default function ReportsPage() {
       {/* Share Modal */}
       {showShareModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="scrim fixed inset-0 z-50 flex items-center justify-center p-4"
           onClick={() => setShowShareModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-[var(--bg-card)] border border-[var(--border-muted)] p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-report-title"
+            className="dialog w-full max-w-md max-h-full overflow-y-auto p-6"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal header */}
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--accent-primary)]/10 flex items-center justify-center">
-                  <Share2 size={18} className="text-[var(--accent-primary)]" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                    Share Report
-                  </h2>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {activeTab} Report
-                  </p>
-                </div>
+            <div className="flex items-start justify-between gap-4 mb-6">
+              <div className="min-w-0">
+                <h2 id="share-report-title" className="text-lg font-semibold text-ink">
+                  Share Report
+                </h2>
+                <p className="text-xs text-muted">
+                  {activeTab} Report
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowShareModal(false)}
-                className="p-2 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] transition-colors"
+                aria-label="Close"
+                title="Close"
+                className="btn btn-ghost btn-icon -mr-2 -mt-1"
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
             {/* Download options */}
-            <p className="text-xs font-medium text-[var(--text-muted)] tracking-wider mb-3">
-              DOWNLOAD
-            </p>
+            <h3 className="label mb-2">
+              Download
+            </h3>
             <div className="flex gap-3 mb-6">
               <button
+                type="button"
                 onClick={handleDownloadPNG}
-                className="flex-1 flex flex-col items-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-4 hover:border-[var(--accent-primary)] transition-colors"
+                className="btn btn-primary flex-1 flex-col gap-1.5 py-4 whitespace-normal text-center leading-tight"
               >
-                <FileImage size={22} className="text-[var(--accent-primary)]" />
-                <span className="text-sm font-medium text-[var(--text-primary)]">PNG</span>
-                <span className="text-[11px] text-[var(--text-muted)]">High quality image</span>
+                <FileImage size={20} aria-hidden="true" />
+                <span className="text-sm font-semibold">PNG</span>
+                <span className="text-xs font-normal">High quality image</span>
               </button>
               <button
+                type="button"
                 onClick={handleDownloadPDF}
-                className="flex-1 flex flex-col items-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-4 hover:border-[var(--accent-primary)] transition-colors"
+                className="btn btn-secondary flex-1 flex-col gap-1.5 py-4 whitespace-normal text-center leading-tight"
               >
-                <FileText size={22} className="text-[#EF4444]" />
-                <span className="text-sm font-medium text-[var(--text-primary)]">PDF</span>
-                <span className="text-[11px] text-[var(--text-muted)]">Print-ready document</span>
+                <FileText size={20} aria-hidden="true" className="text-ink-2" />
+                <span className="text-sm font-semibold">PDF</span>
+                <span className="text-xs font-normal text-muted">Print-ready document</span>
               </button>
             </div>
 
             {/* Social share */}
-            <p className="text-xs font-medium text-[var(--text-muted)] tracking-wider mb-3">
-              SHARE ON SOCIAL
-            </p>
-            <div className="flex gap-3 mb-6">
+            <h3 className="label mb-2">
+              Share on social
+            </h3>
+            <div className="flex flex-wrap gap-3 mb-6">
               <button
+                type="button"
                 onClick={() => handleShareSocial("twitter")}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-3.5 hover:border-[var(--text-secondary)] transition-colors"
+                className="btn btn-secondary flex-1"
               >
-                <Twitter size={18} className="text-[var(--text-primary)]" />
-                <span className="text-sm text-[var(--text-primary)]">X</span>
+                <Twitter size={16} aria-hidden="true" className="text-ink-2" />
+                X
               </button>
               <button
+                type="button"
                 onClick={() => handleShareSocial("linkedin")}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-3.5 hover:border-[#0A66C2] transition-colors"
+                className="btn btn-secondary flex-1"
               >
-                <Linkedin size={18} className="text-[#0A66C2]" />
-                <span className="text-sm text-[var(--text-primary)]">LinkedIn</span>
+                <Linkedin size={16} aria-hidden="true" className="text-ink-2" />
+                LinkedIn
               </button>
               <button
+                type="button"
                 onClick={() => handleShareSocial("instagram")}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-3.5 hover:border-[#E4405F] transition-colors"
+                className="btn btn-secondary flex-1"
               >
-                <Instagram size={18} className="text-[#E4405F]" />
-                <span className="text-sm text-[var(--text-primary)]">Instagram</span>
+                <Instagram size={16} aria-hidden="true" className="text-ink-2" />
+                Instagram
               </button>
             </div>
 
             {/* Copy image */}
             <button
+              type="button"
               onClick={handleCopyImage}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-muted)] p-3.5 hover:border-[var(--accent-primary)] transition-colors"
+              className="btn btn-secondary btn-block whitespace-nowrap"
             >
               {copied ? (
                 <>
-                  <Download size={16} className="text-[#22C55E]" />
-                  <span className="text-sm font-medium text-[#22C55E]">
+                  <Check size={16} aria-hidden="true" className="text-success" />
+                  <span className="text-success">
                     Copied to clipboard!
                   </span>
                 </>
               ) : (
                 <>
-                  <LinkIcon size={16} className="text-[var(--text-muted)]" />
-                  <span className="text-sm text-[var(--text-secondary)]">
+                  <LinkIcon size={16} aria-hidden="true" className="text-muted" />
+                  <span className="text-ink-2">
                     Copy image to clipboard
                   </span>
                 </>

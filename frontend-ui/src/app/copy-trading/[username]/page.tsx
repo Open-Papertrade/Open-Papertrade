@@ -72,41 +72,43 @@ export default function CopyTraderPage() {
   };
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         {/* Header */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push("/copy-trading")}
-            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <div className="flex-1">
-            <h1 className="font-serif text-[28px] font-medium tracking-[-1px] text-[var(--text-primary)]">
-              {profile?.name || username}
-            </h1>
-            <p className="text-sm text-[var(--text-muted)]">@{username}</p>
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => router.push("/copy-trading")}
+              aria-label="Back to copy trading"
+              title="Back to copy trading"
+              className="btn btn-ghost btn-icon mt-0.5"
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+            <div className="flex flex-col gap-1 min-w-0">
+              <h1 className="page-title">
+                {profile?.name || username}
+              </h1>
+              <p className="page-sub">@{username}</p>
+            </div>
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleFollow}
               disabled={followLoading}
-              className={`flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg transition-colors ${
-                isFollowing
-                  ? "bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--accent-red)]"
-                  : "bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20"
-              }`}
+              className="btn btn-secondary"
             >
               {followLoading ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={15} aria-hidden="true" className="animate-spin" />
               ) : isFollowing ? (
-                <UserMinus size={14} />
+                <UserMinus size={15} aria-hidden="true" />
               ) : (
-                <UserPlus size={14} />
+                <UserPlus size={15} aria-hidden="true" />
               )}
               {isFollowing ? "Unfollow" : "Follow"}
             </button>
@@ -114,31 +116,33 @@ export default function CopyTraderPage() {
             {!existingRel && (
               <>
                 <button
+                  type="button"
                   onClick={() => setShowModal("copy")}
-                  className="flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity"
+                  className="btn btn-primary"
                 >
-                  <Copy size={14} /> Copy Trades
+                  <Copy size={15} aria-hidden="true" /> Copy Trades
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShowModal("mirror")}
-                  className="flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                  className="btn btn-secondary"
                 >
-                  <Layers size={14} /> Mirror Portfolio
+                  <Layers size={15} aria-hidden="true" /> Mirror Portfolio
                 </button>
               </>
             )}
 
             {existingRel && (
-              <div className="flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[var(--accent-green)]/10 text-[var(--accent-green)]">
-                <CheckCircle size={14} /> Copying ({existingRel.status})
-              </div>
+              <span className="tag tag-accent">
+                <CheckCircle size={13} aria-hidden="true" /> Copying ({existingRel.status.charAt(0) + existingRel.status.slice(1).toLowerCase()})
+              </span>
             )}
           </div>
-        </div>
+        </header>
 
         {/* Profile Stats */}
         {profile && (
-          <div className="grid grid-cols-5 gap-4">
+          <div className="stat-strip">
             <ProfileStat label="Total Trades" value={String(profile.totalTrades ?? 0)} />
             <ProfileStat label="Win Rate" value={`${profile.winRate ?? 0}%`} />
             <ProfileStat
@@ -153,53 +157,57 @@ export default function CopyTraderPage() {
 
         {/* Existing copy relationship details */}
         {existingRel && (
-          <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5 space-y-4">
-            <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-wide">
-              COPY TRADING STATUS
-            </h3>
-            <div className="grid grid-cols-4 gap-4">
-              <div>
-                <div className="text-[10px] text-[var(--text-dim)]">Status</div>
-                <div className={`text-sm font-semibold ${
-                  existingRel.status === "ACTIVE" ? "text-[var(--accent-green)]" : "text-yellow-400"
-                }`}>
-                  {existingRel.status}
-                </div>
+          <section className="panel" aria-labelledby="copy-status-title">
+            <div className="panel-head">
+              <h2 id="copy-status-title" className="panel-title">
+                Copy trading status
+              </h2>
+            </div>
+            <div className="panel-body grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4">
+              <div className="flex flex-col gap-1">
+                <span className="label">Status</span>
+                <span>
+                  <span className={`tag ${existingRel.status === "ACTIVE" ? "tag-accent" : "tag-warn"}`}>
+                    {existingRel.status.charAt(0) + existingRel.status.slice(1).toLowerCase()}
+                  </span>
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-dim)]">Allocated</div>
-                <div className="text-sm font-mono font-semibold text-[var(--text-primary)]">
+              <div className="flex flex-col gap-1">
+                <span className="label">Allocated</span>
+                <span className="text-sm tabular-nums font-semibold text-ink">
                   ${existingRel.allocatedFunds?.toLocaleString()}
-                </div>
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-dim)]">Remaining</div>
-                <div className="text-sm font-mono font-semibold text-[var(--text-secondary)]">
+              <div className="flex flex-col gap-1">
+                <span className="label">Remaining</span>
+                <span className="text-sm tabular-nums font-semibold text-ink-2">
                   ${existingRel.remainingFunds?.toLocaleString()}
-                </div>
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-dim)]">Delay</div>
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
+              <div className="flex flex-col gap-1">
+                <span className="label">Delay</span>
+                <span className="text-sm tabular-nums font-semibold text-ink">
                   {existingRel.tradeDelay === "NONE" ? "Instant" : existingRel.tradeDelay}
-                </div>
+                </span>
               </div>
             </div>
-          </div>
+          </section>
         )}
 
         {/* How it works */}
         {!existingRel && (
-          <div className="bg-[var(--bg-card-inner)] rounded-xl border border-[var(--border-primary)] p-6 space-y-4">
-            <h3 className="text-sm font-medium text-[var(--text-primary)]">
-              How Copy Trading Works
-            </h3>
-            <div className="grid grid-cols-3 gap-6">
+          <section className="panel" aria-labelledby="copy-how-title">
+            <div className="panel-head">
+              <h2 id="copy-how-title" className="panel-title">
+                How Copy Trading Works
+              </h2>
+            </div>
+            <ol className="panel-body grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
               <Step num={1} title="Allocate Funds" desc="Set aside virtual capital for copy trading. This is reserved from your buying power." />
               <Step num={2} title="Auto-Copy Trades" desc="When this trader buys or sells, the same trade is proportionally executed in your account." />
               <Step num={3} title="Track Performance" desc="Monitor your copy P&L, compare against your manual trades, pause or stop anytime." />
-            </div>
-          </div>
+            </ol>
+          </section>
         )}
 
         {/* Modal */}
@@ -222,26 +230,26 @@ export default function CopyTraderPage() {
 
 function ProfileStat({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-      <span className="text-[10px] font-medium text-[var(--text-muted)] tracking-wide">{label}</span>
-      <div className={`font-mono text-lg font-semibold mt-1 ${
-        positive === undefined ? "text-[var(--text-primary)]"
-        : positive ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
+    <div className="stat">
+      <span className="label">{label}</span>
+      <span className={`text-xl font-semibold tabular-nums ${
+        positive === undefined ? "text-ink"
+        : positive ? "up" : "down"
       }`}>
         {value}
-      </div>
+      </span>
     </div>
   );
 }
 
 function Step({ num, title, desc }: { num: number; title: string; desc: string }) {
   return (
-    <div className="space-y-2">
-      <div className="w-8 h-8 rounded-full bg-[var(--accent-primary)]/10 flex items-center justify-center">
-        <span className="text-sm font-bold text-[var(--accent-primary)]">{num}</span>
-      </div>
-      <h4 className="text-sm font-medium text-[var(--text-primary)]">{title}</h4>
-      <p className="text-xs text-[var(--text-muted)]">{desc}</p>
-    </div>
+    <li className="flex flex-col gap-2">
+      <span className="grid place-items-center w-7 h-7 rounded-full border border-rule-2 text-xs font-semibold tabular-nums text-ink-2" aria-hidden="true">
+        {num}
+      </span>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <p className="text-xs text-muted max-w-[46ch]">{desc}</p>
+    </li>
   );
 }

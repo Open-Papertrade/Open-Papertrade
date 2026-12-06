@@ -27,6 +27,9 @@ const OPERATORS: ConditionOperator[] = [
   "EQUALS",
 ];
 
+// Compact fields that sit beside 32px controls.
+const compactField = "field h-8 min-h-8 px-2 text-xs min-w-0";
+
 export default function ConditionBuilder({
   label,
   group,
@@ -72,57 +75,58 @@ export default function ConditionBuilder({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-[var(--text-primary)]">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="panel-title">
           {label}
         </h3>
         <div className="flex items-center gap-2">
           {group.rules.length > 1 && (
             <button
+              type="button"
               onClick={toggleLogic}
-              className={`px-2.5 py-1 text-[10px] font-bold rounded-md transition-colors ${
-                group.logic === "AND"
-                  ? "bg-[var(--accent-primary)]/20 text-[var(--accent-primary)]"
-                  : "bg-[var(--accent-green)]/20 text-[var(--accent-green)]"
-              }`}
+              title={`Switch to ${group.logic === "AND" ? "OR" : "AND"}`}
+              className="btn btn-secondary btn-sm"
             >
               {group.logic}
             </button>
           )}
           <button
+            type="button"
             onClick={addRule}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            className="btn btn-secondary btn-sm"
           >
-            <Plus size={12} /> Rule
+            <Plus size={14} aria-hidden="true" /> Rule
           </button>
         </div>
       </div>
 
       {group.rules.length === 0 && (
-        <div className="text-xs text-[var(--text-muted)] py-4 text-center border border-dashed border-[var(--border-muted)] rounded-lg">
+        <p className="well empty py-6">
           No conditions set. Add rules to define when to {label.toLowerCase().includes("entry") ? "enter" : "exit"} trades.
-        </div>
+        </p>
       )}
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2">
         {group.rules.map((rule, idx) => (
-          <div key={rule.id}>
+          <div key={rule.id} className="flex flex-col gap-2">
             {idx > 0 && (
-              <div className="flex justify-center py-1">
-                <span className="text-[10px] font-bold text-[var(--text-dim)]">
+              <div className="flex justify-center">
+                <span className="tag">
                   {group.logic}
                 </span>
               </div>
             )}
-            <div className="flex items-center gap-2 p-2.5 bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] group">
+            {/* Phone: operand, then operator + compare-with, then value + remove. One row from sm up. */}
+            <div className="well flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 group">
               {/* Left operand */}
               <select
                 value={rule.leftOperand}
                 onChange={(e) =>
                   updateRule(rule.id, { leftOperand: e.target.value })
                 }
-                className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                aria-label="Left operand"
+                className={`${compactField} w-full sm:w-auto sm:flex-1 tabular-nums`}
               >
                 {operandKeys.map((k) => (
                   <option key={k} value={k}>
@@ -139,7 +143,8 @@ export default function ConditionBuilder({
                     operator: e.target.value as ConditionOperator,
                   })
                 }
-                className="w-[120px] px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                aria-label="Operator"
+                className={`${compactField} w-auto grow basis-[calc(50%-0.25rem)] sm:grow-0 sm:basis-auto sm:w-[120px]`}
               >
                 {OPERATORS.map((op) => (
                   <option key={op} value={op}>
@@ -163,7 +168,8 @@ export default function ConditionBuilder({
                         : operandKeys[0] || "PRICE",
                   });
                 }}
-                className="w-20 px-2 py-1.5 text-[10px] bg-[var(--bg-muted)] text-[var(--text-muted)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                aria-label="Compare with"
+                className={`${compactField} w-auto grow basis-[calc(50%-0.25rem)] sm:grow-0 sm:basis-auto sm:w-24 text-ink-2`}
               >
                 <option value="NUMBER">Value</option>
                 <option value="INDICATOR">Indicator</option>
@@ -179,7 +185,8 @@ export default function ConditionBuilder({
                       rightValue: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-20 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  aria-label="Value"
+                  className={`${compactField} w-auto flex-1 sm:flex-none sm:w-20 tabular-nums`}
                 />
               ) : (
                 <select
@@ -187,7 +194,8 @@ export default function ConditionBuilder({
                   onChange={(e) =>
                     updateRule(rule.id, { rightValue: e.target.value })
                   }
-                  className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  aria-label="Right operand"
+                  className={`${compactField} w-auto flex-1 tabular-nums`}
                 >
                   {operandKeys.map((k) => (
                     <option key={k} value={k}>
@@ -198,10 +206,13 @@ export default function ConditionBuilder({
               )}
 
               <button
+                type="button"
                 onClick={() => removeRule(rule.id)}
-                className="p-1 rounded text-[var(--text-dim)] hover:text-[var(--accent-red)] hover:bg-[var(--bg-muted)] transition-colors opacity-0 group-hover:opacity-100"
+                aria-label="Remove rule"
+                title="Remove rule"
+                className="btn btn-ghost btn-icon shrink-0 hover:text-error opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           </div>

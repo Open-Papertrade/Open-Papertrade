@@ -3,6 +3,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { Bar } from "@/lib/indicators";
+import { color, onThemeChange } from "@/lib/theme";
 
 interface VolumeProfileProps {
   chart: IChartApi | null;
@@ -69,6 +70,10 @@ export default function VolumeProfile({
     const profileWidth = rect.width * widthPct;
     const leftPadding = 0;
 
+    // Theme colours, read on every render: the point of control stands out in the series colour.
+    const pocFill = color("series-1", 0.5);
+    const bucketFill = color("muted", 0.25);
+
     for (let i = 0; i < buckets; i++) {
       const bucketMinPrice = minPrice + i * bucketSize;
       const bucketMaxPrice = bucketMinPrice + bucketSize;
@@ -79,17 +84,18 @@ export default function VolumeProfile({
       const barW = (volumes[i] / maxVol) * profileWidth;
       const y = Math.min(yTop, yBottom);
 
-      ctx.fillStyle = i === pocIndex ? "rgba(255, 92, 0, 0.5)" : "rgba(156, 163, 175, 0.25)";
+      ctx.fillStyle = i === pocIndex ? pocFill : bucketFill;
       ctx.fillRect(leftPadding, y, barW, Math.max(1, barH - 1));
     }
 
-    // POC line label
+    // POC line label: the name and the price as two labels with a gap between them
     const pocPrice = minPrice + (pocIndex + 0.5) * bucketSize;
     const pocY = priceSeries.priceToCoordinate(pocPrice);
     if (pocY !== null) {
-      ctx.fillStyle = "#FF5C00";
-      ctx.font = "10px 'DM Mono', monospace";
-      ctx.fillText(`POC · ${pocPrice.toFixed(2)}`, profileWidth + 4, pocY + 3);
+      ctx.fillStyle = color("ink-2");
+      ctx.font = `12px ${getComputedStyle(canvas).fontFamily}`;
+      ctx.fillText("POC", profileWidth + 4, pocY + 3);
+      ctx.fillText(pocPrice.toFixed(2), profileWidth + 4 + ctx.measureText("POC").width + 8, pocY + 3);
     }
   }, [chart, priceSeries, containerRef, bars, buckets, widthPct]);
 
@@ -110,9 +116,14 @@ export default function VolumeProfile({
     render();
   }, [bars, render]);
 
+  // Redraw in the new mode's colours when html.light flips
+  useEffect(() => onThemeChange(render), [render]);
+
   return (
     <canvas
       ref={canvasRef}
+      role="img"
+      aria-label="Volume profile: traded volume at each price level, with the point of control marked"
       className="absolute inset-0 pointer-events-none"
       style={{ zIndex: 4 }}
     />

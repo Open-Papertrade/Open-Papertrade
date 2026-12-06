@@ -48,6 +48,37 @@ const PS_HINTS: Record<PositionSizingMethod, string> = {
   KELLY_CRITERION: "Optimal fraction based on win rate and payoff ratio (auto-calculated after 5+ trades)",
 };
 
+// Compact fields that sit beside 32px controls.
+const compactField = "field h-8 min-h-8 px-2 text-xs";
+
+/** On/off switch: the knob slides with a transform; the word beside it repeats the state. */
+function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onClick}
+      className="inline-flex items-center gap-2 min-h-8 rounded-sm text-xs font-medium text-muted hover:text-ink transition-colors"
+    >
+      <span aria-hidden="true">{on ? "On" : "Off"}</span>
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+          on ? "bg-accent" : "bg-field"
+        }`}
+      >
+        <span
+          className={`h-4 w-4 rounded-full bg-chalk transition-transform ${
+            on ? "translate-x-4.5" : "translate-x-0.5"
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export default function PositionSizingPanel({
   positionSizing,
   stopLoss,
@@ -57,26 +88,26 @@ export default function PositionSizingPanel({
   onTakeProfitChange,
 }: Props) {
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
       {/* Position Sizing */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-medium text-[var(--text-primary)]">
+      <div className="flex flex-col gap-3">
+        <h3 className="panel-title">
           Position Sizing
         </h3>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="seg grid grid-cols-1 sm:grid-cols-2 w-full">
           {PS_METHODS.map((method) => (
             <button
               key={method}
+              type="button"
+              aria-pressed={positionSizing.method === method}
               onClick={() =>
                 onPositionSizingChange({
                   method,
                   value: method === "FIXED_AMOUNT" ? 10000 : method === "KELLY_CRITERION" ? 0 : 10,
                 })
               }
-              className={`px-3 py-2 text-xs rounded-lg text-left transition-colors border ${
-                positionSizing.method === method
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]"
-                  : "border-[var(--border-primary)] bg-[var(--bg-card-inner)] text-[var(--text-secondary)] hover:border-[var(--border-muted)]"
+              className={`seg-item justify-start text-left ${
+                positionSizing.method === method ? "is-active" : ""
               }`}
             >
               {POSITION_SIZING_LABELS[method]}
@@ -84,17 +115,28 @@ export default function PositionSizingPanel({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative group/tip">
-            <Info size={12} className="text-[var(--text-dim)]" />
-            <div className="absolute left-0 bottom-full mb-1 w-56 p-2 bg-[var(--bg-muted)] rounded-lg text-[10px] text-[var(--text-secondary)] hidden group-hover/tip:block z-10 border border-[var(--border-primary)]">
+            <button
+              type="button"
+              aria-label="About this sizing method"
+              aria-describedby="bt-sizing-hint"
+              className="btn btn-ghost btn-icon text-muted"
+            >
+              <Info size={14} aria-hidden="true" />
+            </button>
+            <div
+              id="bt-sizing-hint"
+              role="tooltip"
+              className="popover absolute left-0 bottom-full mb-1 w-56 p-2.5 text-xs text-ink-2 hidden group-hover/tip:block group-focus-within/tip:block z-10"
+            >
               {PS_HINTS[positionSizing.method]}
             </div>
           </div>
           {positionSizing.method !== "KELLY_CRITERION" && (
             <div className="flex items-center gap-1.5 flex-1">
               {PS_UNITS[positionSizing.method] === "$" && (
-                <span className="text-xs text-[var(--text-muted)]">$</span>
+                <span className="text-xs text-muted">$</span>
               )}
               <input
                 type="number"
@@ -105,15 +147,16 @@ export default function PositionSizingPanel({
                     value: parseFloat(e.target.value) || 0,
                   })
                 }
-                className="w-24 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                aria-label="Position size"
+                className={`${compactField} w-24 tabular-nums`}
               />
               {PS_UNITS[positionSizing.method] === "%" && (
-                <span className="text-xs text-[var(--text-muted)]">%</span>
+                <span className="text-xs text-muted">%</span>
               )}
             </div>
           )}
           {positionSizing.method === "KELLY_CRITERION" && (
-            <span className="text-[10px] text-[var(--text-muted)]">
+            <span className="text-xs text-muted">
               Auto-calculated from backtest results (half-Kelly, capped at 25%)
             </span>
           )}
@@ -121,29 +164,24 @@ export default function PositionSizingPanel({
       </div>
 
       {/* Stop Loss */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-[var(--text-primary)]">
+      <div className="flex flex-col gap-3 pt-5 border-t border-rule">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="panel-title">
             Stop Loss
           </h3>
-          <button
+          <Switch
+            on={!!stopLoss}
+            label="Stop loss"
             onClick={() =>
               stopLoss
                 ? onStopLossChange(undefined)
                 : onStopLossChange({ type: "PERCENT", value: 5 })
             }
-            className={`px-2.5 py-1 text-[10px] font-medium rounded-md transition-colors ${
-              stopLoss
-                ? "bg-[var(--accent-red)]/20 text-[var(--accent-red)]"
-                : "bg-[var(--bg-muted)] text-[var(--text-dim)]"
-            }`}
-          >
-            {stopLoss ? "ON" : "OFF"}
-          </button>
+          />
         </div>
 
         {stopLoss && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={stopLoss.type}
               onChange={(e) =>
@@ -152,7 +190,8 @@ export default function PositionSizingPanel({
                   type: e.target.value as StopLossType,
                 })
               }
-              className="px-2 py-1.5 text-xs bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              aria-label="Stop loss type"
+              className={`${compactField} w-auto`}
             >
               {SL_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -169,9 +208,10 @@ export default function PositionSizingPanel({
                   value: parseFloat(e.target.value) || 0,
                 })
               }
-              className="w-20 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              aria-label="Stop loss value"
+              className={`${compactField} w-20 tabular-nums`}
             />
-            <span className="text-xs text-[var(--text-muted)]">
+            <span className="text-xs text-muted">
               {stopLoss.type === "PERCENT" || stopLoss.type === "TRAILING_PERCENT"
                 ? "%"
                 : stopLoss.type === "ATR_MULTIPLE"
@@ -183,29 +223,24 @@ export default function PositionSizingPanel({
       </div>
 
       {/* Take Profit */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-[var(--text-primary)]">
+      <div className="flex flex-col gap-3 pt-5 border-t border-rule">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="panel-title">
             Take Profit
           </h3>
-          <button
+          <Switch
+            on={!!takeProfit}
+            label="Take profit"
             onClick={() =>
               takeProfit
                 ? onTakeProfitChange(undefined)
                 : onTakeProfitChange({ type: "PERCENT", value: 15 })
             }
-            className={`px-2.5 py-1 text-[10px] font-medium rounded-md transition-colors ${
-              takeProfit
-                ? "bg-[var(--accent-green)]/20 text-[var(--accent-green)]"
-                : "bg-[var(--bg-muted)] text-[var(--text-dim)]"
-            }`}
-          >
-            {takeProfit ? "ON" : "OFF"}
-          </button>
+          />
         </div>
 
         {takeProfit && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={takeProfit.type}
               onChange={(e) =>
@@ -214,7 +249,8 @@ export default function PositionSizingPanel({
                   type: e.target.value as TakeProfitType,
                 })
               }
-              className="px-2 py-1.5 text-xs bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              aria-label="Take profit type"
+              className={`${compactField} w-auto`}
             >
               {TP_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -231,9 +267,10 @@ export default function PositionSizingPanel({
                   value: parseFloat(e.target.value) || 0,
                 })
               }
-              className="w-20 px-2 py-1.5 text-xs font-mono bg-[var(--bg-muted)] text-[var(--text-primary)] rounded border border-[var(--border-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              aria-label="Take profit value"
+              className={`${compactField} w-20 tabular-nums`}
             />
-            <span className="text-xs text-[var(--text-muted)]">
+            <span className="text-xs text-muted">
               {takeProfit.type === "PERCENT"
                 ? "%"
                 : takeProfit.type === "RISK_REWARD_RATIO"

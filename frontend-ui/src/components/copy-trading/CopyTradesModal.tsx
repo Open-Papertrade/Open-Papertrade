@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  X, Copy, Sparkles, ArrowRight, Loader2, AlertTriangle, TrendingUp,
-  Clock, Percent, Shuffle, Check,
+  X, Copy, Loader2, AlertTriangle, TrendingUp, Clock, Percent, Shuffle,
 } from "lucide-react";
 import { userAPI, type PublicProfile } from "@/lib/api";
 import { usePortfolio } from "@/context/PortfolioContext";
@@ -79,7 +78,7 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
       });
       toast.success(
         `Now copying @${trader.username}`,
-        `${formatCurrency(allocated)} allocated · trade delay ${delay === "NONE" ? "instant" : delay.toLowerCase()}`,
+        `${formatCurrency(allocated)} allocated, trade delay ${delay === "NONE" ? "instant" : delay.toLowerCase()}`,
       );
       onSuccess();
       onClose();
@@ -91,78 +90,68 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="copy-title"
     >
-      {/* Backdrop */}
+      {/* Backdrop. It fills the viewport, so its focus ring is drawn inside the edge. */}
       <button
+        type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        style={{ animation: "op-toast-in-fade 200ms ease-out" }}
+        className="absolute inset-0 scrim focus-visible:-outline-offset-2"
+        style={{ animation: "op-toast-in-fade var(--dur-short) var(--ease-out)" }}
       />
 
       {/* Card */}
       <div
-        className="relative w-full max-w-md rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] shadow-[0_30px_100px_-20px_rgba(0,0,0,0.9)] overflow-hidden"
-        style={{ animation: "op-modal-pop 300ms cubic-bezier(0.34, 1.56, 0.64, 1)" }}
+        className="dialog relative w-full max-w-md max-h-full overflow-y-auto"
+        style={{ animation: "op-modal-pop var(--dur-short) var(--ease-out)" }}
       >
-        {/* Glow accent */}
-        <div
-          className="absolute -top-32 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full pointer-events-none blur-2xl"
-          style={{
-            background: "radial-gradient(circle, rgba(255, 92, 0, 0.35) 0%, transparent 60%)",
-          }}
-          aria-hidden
-        />
-
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-4 right-4 z-10 w-8 h-8 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors"
+          className="btn btn-ghost btn-icon absolute top-4 right-4 z-10"
         >
-          <X size={16} />
+          <X size={16} aria-hidden="true" />
         </button>
 
-        <div className="relative p-6">
+        <div className="p-6">
           {/* Header */}
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-[var(--accent-primary)]/30 bg-[var(--accent-primary)]/10 text-[10px] font-mono uppercase tracking-wider text-[var(--accent-primary)] mb-3">
-            <Sparkles size={10} />
-            Copy Trading
-          </div>
-          <h2 id="copy-title" className="font-serif text-2xl tracking-[-0.02em] text-[var(--text-primary)]">
-            Mirror <span className="text-[var(--accent-primary)]">@{trader.username}</span>
+          <h2 id="copy-title" className="pr-10 text-xl font-semibold text-ink">
+            Mirror @{trader.username}
           </h2>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)] leading-relaxed">
+          <p className="mt-1 text-sm text-ink-2 leading-relaxed">
             Every trade they make fires an automatic mirror in your account.
             You can pause or adjust anytime.
           </p>
 
           {/* Leader stats snapshot */}
-          <div className="mt-5 grid grid-cols-3 gap-2">
+          <div className="mt-5 well grid grid-cols-3 divide-x divide-rule">
             <StatMini label="Return" value={`${trader.portfolioReturn >= 0 ? "+" : ""}${trader.portfolioReturn}%`}
                       accent={trader.portfolioReturn >= 0 ? "green" : "red"} />
             <StatMini label="Win rate" value={`${trader.winRate}%`} />
             <StatMini label="Trades" value={String(trader.totalTrades)} />
           </div>
 
-          <div className="my-6 h-px bg-[var(--border-primary)]" />
+          <div className="my-6 h-px bg-rule" />
 
           {/* Allocation */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="flex items-baseline justify-between gap-3 mb-1">
+              <label htmlFor="copy-allocation" className="field-label mb-0">
                 Allocated funds
               </label>
-              <span className="text-[11px] font-mono text-[var(--text-dim)]">
+              <span className="text-xs tabular-nums text-muted">
                 Available: {formatCurrency(buyingPower)}
               </span>
             </div>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[var(--text-muted)] text-sm">$</span>
+              <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 tabular-nums text-muted text-sm">$</span>
               <input
+                id="copy-allocation"
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
@@ -178,39 +167,34 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
                   if (allocatedText === "") setAllocatedText("0");
                 }}
                 placeholder="0"
-                className={`w-full bg-[var(--bg-card-inner)] border rounded-lg pl-7 pr-3 py-2.5 font-mono text-lg font-semibold text-[var(--text-primary)] focus:outline-none transition-colors ${
-                  allocated > buyingPower
-                    ? "border-[var(--accent-red)]"
-                    : "border-[var(--border-muted)] focus:border-[var(--accent-primary)]"
-                }`}
+                aria-invalid={allocated > buyingPower}
+                className="field pl-7 tabular-nums text-lg font-semibold"
               />
             </div>
             {/* Preset chips */}
-            <div className="flex gap-1.5 mt-2 flex-wrap">
+            <div className="seg mt-2" role="group" aria-label="Preset amounts">
               {PRESETS.map((p) => (
                 <button
                   key={p}
+                  type="button"
                   onClick={() => setAllocated(Math.min(p, buyingPower))}
                   disabled={p > buyingPower}
-                  className={`text-[11px] font-mono px-2 py-1 rounded border transition-colors ${
-                    allocated === p
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]"
-                      : "border-[var(--border-muted)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--text-dim)] disabled:opacity-30 disabled:cursor-not-allowed"
-                  }`}
+                  aria-pressed={allocated === p}
+                  className={`seg-item tabular-nums disabled:opacity-40 ${allocated === p ? "is-active" : ""}`}
                 >
                   ${p.toLocaleString()}
                 </button>
               ))}
             </div>
             {buyingPower > 0 && (
-              <div className="mt-2 h-1 bg-[var(--bg-muted)] rounded-full overflow-hidden">
+              <div className="mt-3 h-1 bg-paper-3 rounded-full overflow-hidden" aria-hidden="true">
                 <div
-                  className="h-full bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] transition-all"
+                  className="h-full bg-accent"
                   style={{ width: `${Math.min(100, pctOfBuyingPower)}%` }}
                 />
               </div>
             )}
-            <div className="mt-1.5 text-[11px] text-[var(--text-muted)] flex items-center justify-between">
+            <div className="mt-1.5 text-xs tabular-nums text-muted flex flex-wrap items-center justify-between gap-x-3">
               <span>{pctOfBuyingPower.toFixed(1)}% of your buying power</span>
               <span>Remaining: {formatCurrency(remainingAfter)}</span>
             </div>
@@ -218,21 +202,19 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
 
           {/* Trade delay */}
           <div className="mt-6">
-            <label className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] mb-2 block">
-              <Clock size={11} className="inline mr-1 -translate-y-0.5" />
+            <span id="copy-delay-label" className="field-label flex items-center gap-1">
+              <Clock size={11} aria-hidden="true" />
               Trade delay
-            </label>
-            <div className="grid grid-cols-4 gap-1.5">
+            </span>
+            <div className="seg grid grid-cols-4 w-full" role="group" aria-labelledby="copy-delay-label">
               {DELAY_OPTIONS.map((o) => (
                 <button
                   key={o.value}
+                  type="button"
                   onClick={() => setDelay(o.value)}
                   title={o.hint}
-                  className={`px-2 py-2 rounded-lg text-[12px] font-medium transition-all ${
-                    delay === o.value
-                      ? "bg-[var(--accent-primary)] text-white shadow-sm shadow-[var(--accent-primary)]/30"
-                      : "bg-[var(--bg-card-inner)] border border-[var(--border-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-dim)]"
-                  }`}
+                  aria-pressed={delay === o.value}
+                  className={`seg-item ${delay === o.value ? "is-active" : ""}`}
                 >
                   {o.label}
                 </button>
@@ -243,14 +225,14 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
           {/* Advanced toggles */}
           <div className="mt-6 space-y-3">
             <ToggleRow
-              icon={<Shuffle size={14} className="text-[var(--accent-primary)]" />}
+              icon={<Shuffle size={14} aria-hidden="true" />}
               title="Proportional sizing"
               description="Match the leader's portfolio-% per trade"
               checked={proportional}
               onChange={setProportional}
             />
             <ToggleRow
-              icon={<TrendingUp size={14} className="text-[var(--accent-primary)]" />}
+              icon={<TrendingUp size={14} aria-hidden="true" />}
               title="Copy sells"
               description="Also mirror when the leader exits positions"
               checked={copySells}
@@ -260,63 +242,65 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
 
           {/* Max trade % slider */}
           <div className="mt-5">
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                <Percent size={11} />
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <label htmlFor="copy-max-pct" className="field-label mb-0 flex items-center gap-1.5">
+                <Percent size={11} aria-hidden="true" />
                 Max per-trade cap
               </label>
-              <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+              <span className="tabular-nums text-sm font-semibold text-ink">
                 {maxPct}%
               </span>
             </div>
             <input
+              id="copy-max-pct"
               type="range"
               min={5}
               max={100}
               step={5}
               value={maxPct}
               onChange={(e) => setMaxPct(Number(e.target.value))}
-              className="w-full accent-[var(--accent-primary)]"
+              className="w-full accent-accent"
             />
-            <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 text-xs tabular-nums text-muted">
               No single mirror can use more than {formatCurrency(allocated * maxPct / 100)} of your allocation.
             </div>
           </div>
 
           {/* Warning if invalid */}
           {invalid && allocated > buyingPower && (
-            <div className="mt-5 flex items-start gap-2 text-[12px] text-[var(--accent-red)] bg-[var(--accent-red)]/10 border border-[var(--accent-red)]/30 rounded-lg px-3 py-2">
-              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-              <div>You only have {formatCurrency(buyingPower)} available. Lower the allocation.</div>
+            <div className="notice notice-error mt-5" role="alert">
+              <AlertTriangle size={14} aria-hidden="true" className="shrink-0 mt-0.5 text-error" />
+              <div className="tabular-nums">You only have {formatCurrency(buyingPower)} available. Lower the allocation.</div>
             </div>
           )}
 
           {/* Actions */}
           <div className="mt-6 flex gap-2">
             <button
+              type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2.5 rounded-xl text-[13px] font-medium border border-[var(--border-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-dim)] transition-colors"
+              className="btn btn-secondary flex-1"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={submit}
               disabled={invalid || submitting || allocated <= 0}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] text-white shadow-lg shadow-[var(--accent-primary)]/30 hover:shadow-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+              className="btn btn-primary flex-1"
             >
               {submitting ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
               ) : (
                 <>
-                  <Copy size={14} />
+                  <Copy size={14} aria-hidden="true" />
                   Start copying
-                  <ArrowRight size={14} />
                 </>
               )}
             </button>
           </div>
 
-          <p className="mt-3 text-center text-[10px] text-[var(--text-dim)]">
+          <p className="mt-3 text-center text-xs text-muted">
             All trades are simulated. You can stop copying at any time.
           </p>
         </div>
@@ -328,9 +312,8 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
           to   { opacity: 1; }
         }
         @keyframes op-modal-pop {
-          0%   { transform: scale(0.94) translateY(6px); opacity: 0; }
-          60%  { transform: scale(1.02) translateY(-2px); opacity: 1; }
-          100% { transform: scale(1) translateY(0); opacity: 1; }
+          from { transform: translateY(6px); opacity: 0; }
+          to   { transform: none; opacity: 1; }
         }
       `}</style>
     </div>
@@ -347,15 +330,15 @@ function StatMini({
   accent?: "green" | "red";
 }) {
   const color =
-    accent === "green" ? "text-[var(--accent-green)]" :
-    accent === "red"   ? "text-[var(--accent-red)]" :
-                         "text-[var(--text-primary)]";
+    accent === "green" ? "text-up" :
+    accent === "red"   ? "text-down" :
+                         "text-ink";
   return (
-    <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-card-inner)] p-2.5">
-      <div className="text-[9px] font-mono uppercase tracking-wider text-[var(--text-muted)] mb-1">
+    <div className="min-w-0 px-3 py-2.5">
+      <div className="label mb-1">
         {label}
       </div>
-      <div className={`font-mono text-sm font-semibold ${color}`}>{value}</div>
+      <div className={`tabular-nums text-sm font-semibold ${color}`}>{value}</div>
     </div>
   );
 }
@@ -371,35 +354,34 @@ function ToggleRow({
 }) {
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
-        checked
-          ? "border-[var(--accent-primary)]/30 bg-[var(--accent-primary)]/[.03]"
-          : "border-[var(--border-primary)] bg-[var(--bg-card-inner)] hover:border-[var(--text-dim)]"
-      }`}
+      className="well w-full flex items-center gap-3 p-3 text-left transition-colors hover:border-rule-2"
     >
-      <div className="shrink-0 w-8 h-8 rounded-lg bg-[var(--bg-card)] border border-[var(--border-primary)] flex items-center justify-center">
-        {icon}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+      <span className="shrink-0 text-muted">{icon}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-ink">
           {title}
-        </div>
-        <div className="text-[11px] text-[var(--text-muted)] leading-snug">
+        </span>
+        <span className="block text-xs text-muted leading-snug">
           {description}
-        </div>
-      </div>
-      <div
-        className={`shrink-0 w-9 h-5 rounded-full relative transition-colors ${
-          checked ? "bg-[var(--accent-primary)]" : "bg-[var(--bg-bar)]"
+        </span>
+      </span>
+      {/* The switch: the track changes colour, the knob slides (transform only). */}
+      <span
+        aria-hidden="true"
+        className={`shrink-0 w-9 h-5 p-0.5 rounded-full transition-colors ${
+          checked ? "bg-accent" : "bg-field"
         }`}
       >
-        <div
-          className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
-            checked ? "left-4" : "left-0.5"
+        <span
+          className={`block w-4 h-4 rounded-full bg-chalk transition-transform ${
+            checked ? "translate-x-4" : "translate-x-0"
           }`}
         />
-      </div>
+      </span>
     </button>
   );
 }

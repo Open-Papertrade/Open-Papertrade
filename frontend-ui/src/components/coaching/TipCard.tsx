@@ -21,23 +21,25 @@ interface Props {
   tip: Tip;
 }
 
+// Category icons stay small and neutral; the priority tag carries the state.
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
-  risk: <Shield size={14} className="text-[var(--accent-red)]" />,
-  performance: <Target size={14} className="text-[var(--accent-primary)]" />,
-  behavior: <Brain size={14} className="text-purple-400" />,
-  discipline: <Brain size={14} className="text-blue-400" />,
-  timing: <Target size={14} className="text-yellow-400" />,
-  positive: <Sparkles size={14} className="text-[var(--accent-green)]" />,
-  education: <GraduationCap size={14} className="text-[var(--text-muted)]" />,
-  getting_started: <TrendingUp size={14} className="text-[var(--accent-primary)]" />,
+  risk: <Shield size={14} aria-hidden="true" />,
+  performance: <Target size={14} aria-hidden="true" />,
+  behavior: <Brain size={14} aria-hidden="true" />,
+  discipline: <Brain size={14} aria-hidden="true" />,
+  timing: <Target size={14} aria-hidden="true" />,
+  positive: <Sparkles size={14} aria-hidden="true" />,
+  education: <GraduationCap size={14} aria-hidden="true" />,
+  getting_started: <TrendingUp size={14} aria-hidden="true" />,
 };
 
-const PRIORITY_LABELS: Record<number, { text: string; color: string }> = {
-  1: { text: "CRITICAL", color: "text-[var(--accent-red)]" },
-  2: { text: "IMPORTANT", color: "text-yellow-400" },
-  3: { text: "GROWTH", color: "text-blue-400" },
-  4: { text: "POSITIVE", color: "text-[var(--accent-green)]" },
-  5: { text: "LEARN", color: "text-[var(--text-muted)]" },
+// Priority is a state: status colours (error, warn, success), composed from utilities where no .tag-* exists.
+const PRIORITY_LABELS: Record<number, { text: string; tag: string }> = {
+  1: { text: "Critical", tag: "bg-error/15 text-error" },
+  2: { text: "Important", tag: "tag-warn" },
+  3: { text: "Growth", tag: "" },
+  4: { text: "Positive", tag: "" },
+  5: { text: "Learn", tag: "" },
 };
 
 export default function TipCard({ tip }: Props) {
@@ -45,19 +47,19 @@ export default function TipCard({ tip }: Props) {
   const priority = PRIORITY_LABELS[tip.priority] || PRIORITY_LABELS[5];
 
   return (
-    <div className="bg-[var(--bg-card-inner)] rounded-lg border border-[var(--border-primary)] p-4 space-y-2 hover:border-[var(--border-muted)] transition-colors">
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-2">
-          {icon}
-          <h4 className="text-sm font-medium text-[var(--text-primary)]">
+    <div className="panel p-4 flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-muted shrink-0">{icon}</span>
+          <h4 className="text-sm font-semibold text-ink">
             {tip.title}
           </h4>
         </div>
-        <span className={`text-[9px] font-bold tracking-wider ${priority.color}`}>
+        <span className={`tag ${priority.tag} shrink-0`}>
           {priority.text}
         </span>
       </div>
-      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+      <p className="text-sm text-ink-2 leading-relaxed">
         {tip.body}
       </p>
     </div>

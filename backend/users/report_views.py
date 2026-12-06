@@ -214,7 +214,7 @@ def compute_weekly_report(user):
     date_range = f"{monday.strftime('%b %d').upper()} - {sunday.strftime('%b %d, %Y').upper()}"
 
     # User leaderboard position
-    all_users = UserProfile.objects.all()
+    all_users = UserProfile.objects.filter(is_agent=False)  # rank among people only
     entries = []
     for u in all_users:
         stats = compute_trader_stats(u)
@@ -418,7 +418,7 @@ def compute_yearly_report(user, year):
 
     # Trader rank: percentile based on total profit vs all users (compare in USD for fairness)
     total_profit_usd = _convert(total_profit, display_currency, 'USD')
-    all_users = UserProfile.objects.all()
+    all_users = UserProfile.objects.filter(is_agent=False)  # rank among people only
     user_count = 0
     users_below = 0
     for u in all_users:

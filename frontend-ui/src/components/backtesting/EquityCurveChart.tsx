@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { EquityPoint, BacktestTradeEntry } from "@/types/backtesting";
+import { chartColors, color, onThemeChange, token } from "@/lib/theme";
 
 /**
  * lightweight-charts v5 expects `time` as either "YYYY-MM-DD", a UNIX seconds
@@ -19,6 +20,20 @@ function normalizeTime(input: unknown): string | null {
   // "2024-01-15T00:00:00Z" or "2024-01-15T00:00:00.000+05:30" → "2024-01-15"
   const m = input.match(/^(\d{4}-\d{2}-\d{2})/);
   return m ? m[1] : null;
+}
+
+/**
+ * The chart's colours, read from the design tokens (src/lib/theme.ts) so they follow
+ * html.light: the equity line in the accent, the benchmark in muted, drawdown in down.
+ */
+function palette() {
+  const c = chartColors();
+  return {
+    ...c,
+    drawdownTop: color("down", 0.02),
+    drawdownBottom: color("down", 0.25),
+    drawdownLine: color("down", 0.6),
+  };
 }
 
 interface Props {
@@ -42,6 +57,8 @@ export default function EquityCurveChart({
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<any>(null);
+  // Unsubscribes the theme listener that re-colours the live chart.
+  const themeUnsubRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || equityCurve.length === 0) return;
@@ -57,24 +74,29 @@ export default function EquityCurveChart({
           chartRef.current.remove();
           chartRef.current = null;
         }
+        themeUnsubRef.current?.();
+        themeUnsubRef.current = null;
+
+        let c = palette();
+        const fontFamily = `${token("--font-archivo") || "ui-sans-serif"}, ui-sans-serif, system-ui, sans-serif`;
 
         const chart = createChart(containerRef.current, {
           width: containerRef.current.clientWidth,
           height,
           layout: {
             background: { type: ColorType.Solid, color: "transparent" },
-            textColor: "rgba(255, 255, 255, 0.5)",
-            fontFamily: "'DM Mono', monospace",
-            fontSize: 11,
+            textColor: c.muted,
+            fontFamily,
+            fontSize: 12,
           },
           grid: {
-            vertLines: { color: "rgba(255, 255, 255, 0.04)" },
-            horzLines: { color: "rgba(255, 255, 255, 0.04)" },
+            vertLines: { color: c.rule },
+            horzLines: { color: c.rule },
           },
           crosshair: {
             mode: CrosshairMode.Magnet,
-            vertLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: 2 },
-            horzLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: 2 },
+            vertLine: { color: c.muted, width: 1, style: 2, labelBackgroundColor: c.ruleStrong },
+            horzLine: { color: c.muted, width: 1, style: 2, labelBackgroundColor: c.ruleStrong },
           },
           rightPriceScale: {
             borderVisible: false,
@@ -89,9 +111,9 @@ export default function EquityCurveChart({
 
         // Main equity curve
         const equitySeries = chart.addSeries(AreaSeries, {
-          topColor: "rgba(255, 92, 0, 0.4)",
-          bottomColor: "rgba(255, 92, 0, 0.02)",
-          lineColor: "#FF5C00",
+          topColor: c.accentArea,
+          bottomColor: c.accentFade,
+          lineColor: c.accent,
           lineWidth: 2,
           priceLineVisible: false,
         });
@@ -106,9 +128,10 @@ export default function EquityCurveChart({
         );
 
         // Comparison curve (if provided)
+        let compSeries: any = null;
         if (comparisonCurve && comparisonCurve.length > 0) {
-          const compSeries = chart.addSeries(LineSeries, {
-            color: "#3B82F6",
+          compSeries = chart.addSeries(LineSeries, {
+            color: c.muted,
             lineWidth: 2,
             priceLineVisible: false,
             title: comparisonLabel || "Manual",
@@ -124,9 +147,9 @@ export default function EquityCurveChart({
         }
 
         // Initial capital reference line
-        equitySeries.createPriceLine({
+        const initialLine = equitySeries.createPriceLine({
           price: initialCapital,
-          color: "rgba(255, 255, 255, 0.15)",
+          color: c.ruleStrong,
           lineWidth: 1,
           lineStyle: 2,
           axisLabelVisible: true,
@@ -134,14 +157,16 @@ export default function EquityCurveChart({
         });
 
         // Trade markers — v5 uses createSeriesMarkers(series, markers) (moved off the series API).
-        if (trades && trades.length > 0) {
-          type Marker = {
-            time: string;
-            position: "belowBar" | "aboveBar";
-            color: string;
-            shape: "arrowUp" | "arrowDown";
-            text: string;
-          };
+        type Marker = {
+          time: string;
+          position: "belowBar" | "aboveBar";
+          color: string;
+          shape: "arrowUp" | "arrowDown";
+          text: string;
+        };
+        // Entries and signal exits are neutral; only stop-loss and take-profit exits carry the P/L colours.
+        const buildMarkers = (): Marker[] => {
+          if (!trades || trades.length === 0) return [];
           const markers: Marker[] = trades.flatMap((t) => {
             const result: Marker[] = [];
             const entryTime = normalizeTime(t.entryDate);
@@ -149,7 +174,7 @@ export default function EquityCurveChart({
               result.push({
                 time: entryTime,
                 position: "belowBar",
-                color: "#22C55E",
+                color: c.ink2,
                 shape: "arrowUp",
                 text: "B",
               });
@@ -161,10 +186,10 @@ export default function EquityCurveChart({
                 position: "aboveBar",
                 color:
                   t.exitReason === "STOP_LOSS"
-                    ? "#EF4444"
+                    ? c.down
                     : t.exitReason === "TAKE_PROFIT"
-                    ? "#22C55E"
-                    : "#FF5C00",
+                    ? c.up
+                    : c.ink2,
                 shape: "arrowDown",
                 text:
                   t.exitReason === "STOP_LOSS"
@@ -176,18 +201,22 @@ export default function EquityCurveChart({
             }
             return result;
           });
-          if (markers.length > 0) {
-            markers.sort((a, b) => a.time.localeCompare(b.time));
-            createSeriesMarkers(equitySeries, markers as any);
-          }
+          markers.sort((a, b) => a.time.localeCompare(b.time));
+          return markers;
+        };
+        let seriesMarkers: any = null;
+        const markers = buildMarkers();
+        if (markers.length > 0) {
+          seriesMarkers = createSeriesMarkers(equitySeries, markers as any);
         }
 
         // Drawdown area (on separate price scale)
+        let drawdownSeries: any = null;
         if (showDrawdown) {
-          const drawdownSeries = chart.addSeries(AreaSeries, {
-            topColor: "rgba(239, 68, 68, 0.01)",
-            bottomColor: "rgba(239, 68, 68, 0.25)",
-            lineColor: "rgba(239, 68, 68, 0.6)",
+          drawdownSeries = chart.addSeries(AreaSeries, {
+            topColor: c.drawdownTop,
+            bottomColor: c.drawdownBottom,
+            lineColor: c.drawdownLine,
             lineWidth: 1,
             priceScaleId: "drawdown",
             priceLineVisible: false,
@@ -211,6 +240,28 @@ export default function EquityCurveChart({
 
         chart.timeScale().fitContent();
 
+        // Re-colour the live chart when html.light flips, without rebuilding it.
+        themeUnsubRef.current = onThemeChange(() => {
+          c = palette();
+          chart.applyOptions({
+            layout: { textColor: c.muted },
+            grid: { vertLines: { color: c.rule }, horzLines: { color: c.rule } },
+            crosshair: {
+              vertLine: { color: c.muted, labelBackgroundColor: c.ruleStrong },
+              horzLine: { color: c.muted, labelBackgroundColor: c.ruleStrong },
+            },
+          });
+          equitySeries.applyOptions({ topColor: c.accentArea, bottomColor: c.accentFade, lineColor: c.accent });
+          compSeries?.applyOptions({ color: c.muted });
+          initialLine.applyOptions({ color: c.ruleStrong });
+          seriesMarkers?.setMarkers(buildMarkers() as any);
+          drawdownSeries?.applyOptions({
+            topColor: c.drawdownTop,
+            bottomColor: c.drawdownBottom,
+            lineColor: c.drawdownLine,
+          });
+        });
+
         const handleResize = () => {
           if (containerRef.current) {
             chart.applyOptions({ width: containerRef.current.clientWidth });
@@ -226,6 +277,8 @@ export default function EquityCurveChart({
 
     return () => {
       cancelled = true;
+      themeUnsubRef.current?.();
+      themeUnsubRef.current = null;
       if (chartRef.current) {
         chartRef.current.remove();
         chartRef.current = null;
@@ -233,5 +286,9 @@ export default function EquityCurveChart({
     };
   }, [equityCurve, trades, initialCapital, height, showDrawdown, comparisonCurve, comparisonLabel]);
 
-  return <div ref={containerRef} />;
+  const label = `Equity curve${showDrawdown ? " with drawdown" : ""}${
+    comparisonCurve && comparisonCurve.length > 0 ? `, compared with ${comparisonLabel || "Manual"}` : ""
+  }`;
+
+  return <div ref={containerRef} role="img" aria-label={label} />;
 }

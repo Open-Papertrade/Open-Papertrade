@@ -77,10 +77,10 @@ export default function CopyTradingPage() {
 
   if (loading) {
     return (
-      <div className="flex h-full bg-[var(--bg-primary)]">
+      <div className="app-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-[var(--accent-primary)]" />
+        <main className="app-main items-center justify-center">
+          <Loader2 size={28} role="img" aria-label="Loading copy trading" className="animate-spin text-accent" />
         </main>
       </div>
     );
@@ -92,16 +92,16 @@ export default function CopyTradingPage() {
   const copierCount = dashboard?.copierCount || 0;
 
   return (
-    <div className="flex h-full bg-[var(--bg-primary)]">
+    <div className="app-shell">
       <Sidebar />
-      <main className="flex-1 flex flex-col gap-6 py-8 px-10 overflow-auto">
+      <main className="app-main">
         <PageHeader
           title="Copy Trading"
           subtitle="Follow top traders and automatically mirror their trades"
         />
 
-        {/* Quick Stats */}
-        <div className="grid grid-cols-4 gap-4">
+        {/* Quick Stats: one strip, four figures */}
+        <div className="stat-strip">
           <StatCard label="Following" value={String(following.length)} />
           <StatCard label="Active Copies" value={String(relationships.filter((r: any) => r.status === "ACTIVE").length)} />
           <StatCard label="Your Followers" value={String(followerCount)} />
@@ -109,22 +109,22 @@ export default function CopyTradingPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] w-fit">
+        <div className="tabs" role="tablist" aria-label="Copy trading views">
           {([
-            { key: "feed", label: "Social Feed", icon: <Rss size={12} /> },
-            { key: "copying", label: `Copying (${relationships.length})`, icon: <Copy size={12} /> },
-            { key: "followers", label: "Followers", icon: <Users2 size={12} /> },
+            { key: "feed", label: "Social Feed", icon: <Rss size={14} aria-hidden="true" /> },
+            { key: "copying", label: `Copying (${relationships.length})`, icon: <Copy size={14} aria-hidden="true" /> },
+            { key: "followers", label: "Followers", icon: <Users2 size={14} aria-hidden="true" /> },
           ] as { key: Tab; label: string; icon: React.ReactNode }[]).map((t) => (
             <button
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors ${
-                tab === t.key
-                  ? "bg-[var(--accent-primary)] text-white"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
+              className={`tab ${tab === t.key ? "is-active" : ""}`}
             >
-              {t.icon} {t.label}
+              {t.icon}
+              <span className="tabular-nums">{t.label}</span>
             </button>
           ))}
         </div>
@@ -134,7 +134,7 @@ export default function CopyTradingPage() {
           <div className="space-y-4">
             {following.length === 0 ? (
               <EmptyState
-                icon={<UserPlus size={40} />}
+                icon={<UserPlus size={28} aria-hidden="true" />}
                 title="Follow traders to see their activity"
                 subtitle="Visit the leaderboard or a trader's profile to follow them."
                 action={() => router.push("/leaderboard")}
@@ -142,12 +142,12 @@ export default function CopyTradingPage() {
               />
             ) : feed.length === 0 ? (
               <EmptyState
-                icon={<Rss size={40} />}
+                icon={<Rss size={28} aria-hidden="true" />}
                 title="No activity yet"
                 subtitle="Trades from traders you follow will appear here (respecting the delay you configured)."
               />
             ) : (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] overflow-hidden">
+              <div className="panel overflow-hidden">
                 {feed.map((item: any) => (
                   <SocialFeedCard key={item.id} item={item} />
                 ))}
@@ -161,7 +161,7 @@ export default function CopyTradingPage() {
           <div className="space-y-4">
             {relationships.length === 0 ? (
               <EmptyState
-                icon={<Copy size={40} />}
+                icon={<Copy size={28} aria-hidden="true" />}
                 title="Not copying anyone yet"
                 subtitle="Find a top trader and click 'Copy' to automatically mirror their trades."
                 action={() => router.push("/leaderboard")}
@@ -188,16 +188,16 @@ export default function CopyTradingPage() {
           <div className="space-y-4">
             {followerCount === 0 ? (
               <EmptyState
-                icon={<Users2 size={40} />}
+                icon={<Users2 size={28} aria-hidden="true" />}
                 title="No followers yet"
                 subtitle="Trade consistently and climb the leaderboard to attract followers."
               />
             ) : (
-              <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] p-5">
-                <p className="text-sm text-[var(--text-secondary)]">
-                  <span className="font-mono font-semibold text-[var(--text-primary)]">{followerCount}</span> trader(s) following your activity
+              <div className="panel p-5">
+                <p className="text-sm text-ink-2">
+                  <span className="tabular-nums font-semibold text-ink">{followerCount}</span> trader(s) following your activity
                   {copierCount > 0 && (
-                    <>, <span className="font-mono font-semibold text-[var(--accent-primary)]">{copierCount}</span> actively copying your trades</>
+                    <>, <span className="tabular-nums font-semibold text-ink">{copierCount}</span> actively copying your trades</>
                   )}
                 </p>
               </div>
@@ -211,9 +211,9 @@ export default function CopyTradingPage() {
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border-primary)]">
-      <span className="text-[10px] font-medium text-[var(--text-muted)] tracking-wide">{label}</span>
-      <div className="font-mono text-xl font-semibold text-[var(--text-primary)] mt-1">{value}</div>
+    <div className="stat">
+      <span className="label">{label}</span>
+      <span className="figure-lg">{value}</span>
     </div>
   );
 }
@@ -232,14 +232,15 @@ function EmptyState({
   actionText?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 gap-4 bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)]">
-      <div className="text-[var(--text-dim)]">{icon}</div>
-      <p className="text-sm text-[var(--text-muted)]">{title}</p>
-      <p className="text-xs text-[var(--text-dim)] max-w-md text-center">{subtitle}</p>
+    <div className="panel empty py-16">
+      <div className="text-muted mb-1">{icon}</div>
+      <p className="empty-title">{title}</p>
+      <p className="text-xs text-muted max-w-md">{subtitle}</p>
       {action && actionText && (
         <button
+          type="button"
           onClick={action}
-          className="px-4 py-2 text-xs font-medium rounded-lg bg-[var(--accent-primary)] text-white hover:opacity-90 transition-opacity"
+          className="btn btn-secondary btn-sm mt-3"
         >
           {actionText}
         </button>

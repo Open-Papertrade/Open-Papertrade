@@ -25,7 +25,10 @@ import {
   SeriesMarker,
   createSeriesMarkers,
   ISeriesMarkersPluginApi,
+  ChartOptions,
+  DeepPartial,
 } from "lightweight-charts";
+import { ChartColors, chartColors, color, useChartColors } from "@/lib/theme";
 import {
   BarChart3,
   CandlestickChart,
@@ -73,7 +76,7 @@ import {
   toHeikinAshi,
   Bar as IndicatorBar,
 } from "@/lib/indicators";
-import { INDICATOR_CATALOG, IndicatorId, ChartMode, Drawing, DrawingTool } from "./types";
+import { INDICATOR_CATALOG, IndicatorId, ChartMode, Drawing, DrawingTool, resolveColor } from "./types";
 import DrawingCanvas from "./DrawingCanvas";
 
 const TIME_RANGES: TimeRange[] = ["1D", "1W", "1M", "6M", "1Y", "5Y"];
@@ -121,8 +124,55 @@ interface AdvancedChartProps {
   height?: number;
 }
 
-const COMPARE_COLORS = ["#06B6D4", "#F59E0B", "#A855F7", "#10B981", "#EC4899"];
+// Token names for the compare overlays. They take the series ramp from its far end, so the first
+// symbols compared do not share a colour with MA20 and MA50, the overlays that are on by default.
+const COMPARE_COLORS = ["series-6", "series-5", "series-4", "series-3", "series-2"];
 const REPLAY_BAR_HEIGHT = 56;
+
+/** The chart's own colours for the current mode: axis text, pane rules, gridlines, crosshair. */
+function chartThemeOptions(c: ChartColors): DeepPartial<ChartOptions> {
+  return {
+    layout: {
+      textColor: c.muted,
+      panes: { separatorColor: c.rule, separatorHoverColor: c.ruleStrong },
+    },
+    grid: {
+      vertLines: { color: c.rule },
+      horzLines: { color: c.rule },
+    },
+    crosshair: {
+      vertLine: { color: c.ruleStrong, labelBackgroundColor: c.ruleStrong },
+      horzLine: { color: c.ruleStrong, labelBackgroundColor: c.ruleStrong },
+    },
+  };
+}
+
+/**
+ * Colours the price series. Candles and bars take up/down; the line and area modes draw the price
+ * in ink, which keeps it apart from the MA20 overlay (series-1 is the accent's own hue).
+ */
+function applyMainSeriesColors(series: ISeriesApi<SeriesType>, mode: ChartMode, c: ChartColors) {
+  if (mode === "candlestick" || mode === "heikinAshi") {
+    (series as ISeriesApi<"Candlestick">).applyOptions({
+      upColor: c.up,
+      downColor: c.down,
+      borderUpColor: c.up,
+      borderDownColor: c.down,
+      wickUpColor: c.up,
+      wickDownColor: c.down,
+    });
+  } else if (mode === "bar") {
+    (series as ISeriesApi<"Bar">).applyOptions({ upColor: c.up, downColor: c.down });
+  } else if (mode === "line") {
+    (series as ISeriesApi<"Line">).applyOptions({ color: c.ink });
+  } else {
+    (series as ISeriesApi<"Area">).applyOptions({
+      lineColor: c.ink,
+      topColor: color("ink", 0.16),
+      bottomColor: color("ink", 0.01),
+    });
+  }
+}
 
 export default function AdvancedChart({
   symbol,
@@ -167,6 +217,10 @@ export default function AdvancedChart({
   const [showNews, setShowNews] = useState(initialState?.showNews ?? false);
   const [newsArticles, setNewsArticles] = useState<NewsArticle[]>([]);
   const [indicatorValues, setIndicatorValues] = useState<Record<string, number | null>>({});
+
+  // The theme's chart palette; a new object each time html.light flips, which the colour
+  // effects below take as their cue to re-apply every chart, series and marker colour.
+  const themeColors = useChartColors();
 
   // Shrink the chart area when the replay bar is visible so the whole card
   // keeps its total height constant and the replay controls don't get clipped.
@@ -267,23 +321,17 @@ export default function AdvancedChart({
       height: chartHeight,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "rgba(255, 255, 255, 0.55)",
-        fontFamily: "'DM Mono', monospace",
-        fontSize: 11,
+        // The app's body face, as the page has resolved it
+        fontFamily: getComputedStyle(container).fontFamily,
+        fontSize: 12,
         panes: {
-          separatorColor: "rgba(255, 255, 255, 0.08)",
-          separatorHoverColor: "rgba(255, 92, 0, 0.4)",
           enableResize: true,
         },
       },
-      grid: {
-        vertLines: { color: "rgba(255, 255, 255, 0.03)" },
-        horzLines: { color: "rgba(255, 255, 255, 0.03)" },
-      },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: LineStyle.Dashed },
-        horzLine: { color: "rgba(255, 92, 0, 0.3)", width: 1, style: LineStyle.Dashed },
+        vertLine: { width: 1, style: LineStyle.Dashed },
+        horzLine: { width: 1, style: LineStyle.Dashed },
       },
       rightPriceScale: {
         borderVisible: false,
@@ -297,28 +345,21 @@ export default function AdvancedChart({
     });
     chartRef.current = chart;
 
+    // Colours are read from the theme now; the theme effect below re-applies them on a flip.
+    const palette = chartColors();
+    chart.applyOptions(chartThemeOptions(palette));
+
     let main: ISeriesApi<SeriesType>;
     if (mode === "candlestick" || mode === "heikinAshi") {
-      main = chart.addSeries(CandlestickSeries, {
-        upColor: "#22C55E",
-        downColor: "#EF4444",
-        borderUpColor: "#22C55E",
-        borderDownColor: "#EF4444",
-        wickUpColor: "#22C55E",
-        wickDownColor: "#EF4444",
-      });
+      main = chart.addSeries(CandlestickSeries);
     } else if (mode === "bar") {
-      main = chart.addSeries(BarSeries, { upColor: "#22C55E", downColor: "#EF4444" });
+      main = chart.addSeries(BarSeries);
     } else if (mode === "line") {
-      main = chart.addSeries(LineSeries, { color: "#FF5C00", lineWidth: 2 });
+      main = chart.addSeries(LineSeries, { lineWidth: 2 });
     } else {
-      main = chart.addSeries(AreaSeries, {
-        topColor: "rgba(255, 92, 0, 0.4)",
-        bottomColor: "rgba(255, 92, 0, 0.02)",
-        lineColor: "#FF5C00",
-        lineWidth: 2,
-      });
+      main = chart.addSeries(AreaSeries, { lineWidth: 2 });
     }
+    applyMainSeriesColors(main, mode, palette);
     mainSeriesRef.current = main;
 
     // Crosshair readout. Uses refs so it always reads the latest data.
@@ -388,6 +429,16 @@ export default function AdvancedChart({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, chartHeight]);
+
+  // --- Theme: re-colour the chart and the price series in place when html.light flips ---
+  useEffect(() => {
+    const chart = chartRef.current;
+    const main = mainSeriesRef.current;
+    if (!themeColors || !chart || !main) return;
+    chart.applyOptions(chartThemeOptions(themeColors));
+    applyMainSeriesColors(main, mode, themeColors);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeColors]);
 
   // --- Data update: push new bars to the existing main series ---
   useEffect(() => {
@@ -502,22 +553,31 @@ export default function AdvancedChart({
     });
     const paneIndex = (key: keyof typeof subPanes) => activeSubOrder.indexOf(key) + 1;
 
+    // Line colours arrive as theme token names and are resolved here, on every run, so a
+    // theme flip re-applies them to the existing series through applyOptions below.
     const addOrUpdateLine = (
       key: string,
       data: { time: Time; value: number }[],
-      color: string,
+      colorToken: string,
       paneIdx = 0,
       lineWidth = 1.5
     ) => {
+      const lineColor = color(colorToken);
       let series = indicatorSeriesRef.current.get(key);
       if (!series) {
-        series = chart.addSeries(LineSeries, { color, lineWidth: lineWidth as 1 | 2 | 3 | 4, priceLineVisible: false, lastValueVisible: false }, paneIdx);
+        series = chart.addSeries(LineSeries, { color: lineColor, lineWidth: lineWidth as 1 | 2 | 3 | 4, priceLineVisible: false, lastValueVisible: false }, paneIdx);
         indicatorSeriesRef.current.set(key, series);
       } else {
-        series.applyOptions({ color, lineWidth: lineWidth as 1 | 2 | 3 | 4 });
+        series.applyOptions({ color: lineColor, lineWidth: lineWidth as 1 | 2 | 3 | 4 });
       }
       (series as ISeriesApi<"Line">).setData(data as LineData[]);
     };
+
+    // Signed bars (volume, the MACD histogram) take up/down, faded; resolved once per run.
+    const volumeUp = color("up", 0.5);
+    const volumeDown = color("down", 0.5);
+    const histogramUp = color("up", 0.6);
+    const histogramDown = color("down", 0.6);
 
     const addOrUpdateHistogram = (
       key: string,
@@ -577,21 +637,21 @@ export default function AdvancedChart({
       addOrUpdateLine(
         "bollinger:upper",
         b.map((p) => ({ time: formatTime(p.time), value: p.upper })),
-        "#9CA3AF",
+        INDICATOR_CATALOG.bollinger.color,
         0,
         1
       );
       addOrUpdateLine(
         "bollinger:middle",
         b.map((p) => ({ time: formatTime(p.time), value: p.middle })),
-        "#9CA3AF",
+        INDICATOR_CATALOG.bollinger.color,
         0,
         1
       );
       addOrUpdateLine(
         "bollinger:lower",
         b.map((p) => ({ time: formatTime(p.time), value: p.lower })),
-        "#9CA3AF",
+        INDICATOR_CATALOG.bollinger.color,
         0,
         1
       );
@@ -609,7 +669,7 @@ export default function AdvancedChart({
       const data: HistogramData[] = normalisedBars.map((b) => ({
         time: formatTime(b.time),
         value: b.volume,
-        color: b.close >= b.open ? "rgba(34, 197, 94, 0.5)" : "rgba(239, 68, 68, 0.5)",
+        color: b.close >= b.open ? volumeUp : volumeDown,
       }));
       addOrUpdateHistogram("volume", data, paneIndex("volume"));
     }
@@ -626,19 +686,19 @@ export default function AdvancedChart({
       addOrUpdateLine(
         "macd:line",
         m.map((p) => ({ time: formatTime(p.time), value: p.macd })),
-        "#06B6D4",
+        "series-1",
         paneIndex("macd")
       );
       addOrUpdateLine(
         "macd:signal",
         m.map((p) => ({ time: formatTime(p.time), value: p.signal })),
-        "#F59E0B",
+        "series-2",
         paneIndex("macd")
       );
       const histData: HistogramData[] = m.map((p) => ({
         time: formatTime(p.time),
         value: p.histogram,
-        color: p.histogram >= 0 ? "rgba(34, 197, 94, 0.6)" : "rgba(239, 68, 68, 0.6)",
+        color: p.histogram >= 0 ? histogramUp : histogramDown,
       }));
       addOrUpdateHistogram("macd:hist", histData, paneIndex("macd"));
     }
@@ -647,13 +707,13 @@ export default function AdvancedChart({
       addOrUpdateLine(
         "stochastic:k",
         s.map((p) => ({ time: formatTime(p.time), value: p.k })),
-        "#F59E0B",
+        "series-1",
         paneIndex("stochastic")
       );
       addOrUpdateLine(
         "stochastic:d",
         s.map((p) => ({ time: formatTime(p.time), value: p.d })),
-        "#06B6D4",
+        "series-2",
         paneIndex("stochastic")
       );
     }
@@ -673,7 +733,7 @@ export default function AdvancedChart({
         paneIndex("obv")
       );
     }
-  }, [activeIndicators, effectiveBars, formatTime, mode]);
+  }, [activeIndicators, effectiveBars, formatTime, mode, themeColors]);
 
   // Manage horizontal line drawings via createPriceLine (native)
   useEffect(() => {
@@ -696,10 +756,16 @@ export default function AdvancedChart({
 
     drawings.forEach((d) => {
       if (d.tool !== "horizontalLine") return;
-      if (horizontalLineRefs.current.has(d.id)) return;
+      const lineColor = resolveColor(d.color);
+      const existing = horizontalLineRefs.current.get(d.id);
+      if (existing) {
+        // Already drawn: only its colour can have changed (a theme flip)
+        existing.applyOptions({ color: lineColor });
+        return;
+      }
       const line = main.createPriceLine({
         price: d.price,
-        color: d.color,
+        color: lineColor,
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
@@ -707,7 +773,7 @@ export default function AdvancedChart({
       });
       horizontalLineRefs.current.set(d.id, line);
     });
-  }, [drawings]);
+  }, [drawings, themeColors]);
 
   // --- Phase 2: Compare symbols — fetch bars for each ---
   useEffect(() => {
@@ -763,18 +829,21 @@ export default function AdvancedChart({
 
       // Project compare % onto primary symbol's price for visual overlay
       const compareBase = symBars[0].close;
-      const color = COMPARE_COLORS[i % COMPARE_COLORS.length];
+      const lineColor = color(COMPARE_COLORS[i % COMPARE_COLORS.length]);
 
       let series = compareSeriesRef.current.get(sym);
       if (!series) {
         series = chart.addSeries(LineSeries, {
-          color,
+          color: lineColor,
           lineWidth: 2,
           priceLineVisible: false,
           lastValueVisible: true,
           title: sym,
         });
         compareSeriesRef.current.set(sym, series);
+      } else {
+        // Re-colour in place: after a theme flip, or when a removal moves this symbol up the list
+        series.applyOptions({ color: lineColor });
       }
 
       const data: LineData[] = symBars.map((b) => {
@@ -786,7 +855,7 @@ export default function AdvancedChart({
       });
       (series as ISeriesApi<"Line">).setData(data);
     });
-  }, [compareSymbols, compareBars, bars, formatTime]);
+  }, [compareSymbols, compareBars, bars, formatTime, themeColors]);
 
   // --- Phase 2: Alerts — fetch & render ---
   const fetchAlerts = useCallback(async () => {
@@ -818,12 +887,18 @@ export default function AdvancedChart({
       }
     });
 
+    // An armed alert is a state, not a signed figure, so its line takes warn; the title
+    // already says which way it triggers.
+    const alertColor = color("warn");
     alerts.forEach((a) => {
-      if (alertLineRefs.current.has(a.id)) return;
-      const color = a.condition === "above" ? "#22C55E" : "#EF4444";
+      const existing = alertLineRefs.current.get(a.id);
+      if (existing) {
+        existing.applyOptions({ color: alertColor });
+        return;
+      }
       const line = main.createPriceLine({
         price: Number(a.targetPrice),
-        color,
+        color: alertColor,
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         axisLabelVisible: true,
@@ -831,12 +906,12 @@ export default function AdvancedChart({
       });
       alertLineRefs.current.set(a.id, line);
     });
-  }, [alerts]);
+  }, [alerts, themeColors]);
 
   const handleCreateAlert = async () => {
     const last = bars[bars.length - 1]?.close;
     if (!last) return;
-    const priceStr = prompt(`Create price alert for ${symbol} — target price?`, last.toFixed(2));
+    const priceStr = prompt(`Create price alert for ${symbol}: target price?`, last.toFixed(2));
     if (!priceStr) return;
     const target = parseFloat(priceStr);
     if (!isFinite(target)) return;
@@ -883,6 +958,10 @@ export default function AdvancedChart({
 
     const markers: SeriesMarker<Time>[] = [];
 
+    // Marker colours for the current mode: a pattern's bias is signed (up/down, muted when
+    // neutral); news is an event, not a direction, so it stays neutral.
+    const palette = themeColors ?? chartColors();
+
     // Pattern markers
     if (showPatterns && patterns.length > 0) {
       patterns.forEach((p) => {
@@ -892,7 +971,7 @@ export default function AdvancedChart({
           markers.push({
             time: formatTime(bar.time),
             position: p.bias === "bullish" ? "belowBar" : p.bias === "bearish" ? "aboveBar" : "inBar",
-            color: p.bias === "bullish" ? "#22C55E" : p.bias === "bearish" ? "#EF4444" : "#F59E0B",
+            color: p.bias === "bullish" ? palette.up : p.bias === "bearish" ? palette.down : palette.muted,
             shape: i === Math.floor(p.points.length / 2) ? "arrowUp" : "circle",
             text: i === 0 ? p.label : "",
             size: i === Math.floor(p.points.length / 2) ? 2 : 1,
@@ -922,7 +1001,7 @@ export default function AdvancedChart({
           markers.push({
             time: formatTime(closest.time),
             position: "aboveBar",
-            color: "#A855F7",
+            color: palette.ink2,
             shape: "square",
             text: "N",
             size: 1,
@@ -939,7 +1018,7 @@ export default function AdvancedChart({
       });
       markersPluginRef.current = createSeriesMarkers(main, markers);
     }
-  }, [patterns, showPatterns, showNews, newsArticles, effectiveBars, formatTime]);
+  }, [patterns, showPatterns, showNews, newsArticles, effectiveBars, formatTime, themeColors]);
 
   // --- Phase 4: Fetch news ---
   useEffect(() => {
@@ -1042,31 +1121,27 @@ export default function AdvancedChart({
   const priceChange = lastPrice && firstPrice ? lastPrice - firstPrice : 0;
   const priceChangePct = firstPrice ? (priceChange / firstPrice) * 100 : 0;
 
+  // Sentence case for lower-case data shown as a label ("trend" -> "Trend"); the data itself is untouched
+  const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
   return (
-    <div
-      ref={containerRef}
-      className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-primary)] overflow-hidden flex flex-col"
-    >
+    <div ref={containerRef} className="panel overflow-hidden flex flex-col">
       {/* --- Header: symbol + price + timeframe + chart type + indicators + scale + snapshot --- */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-primary)] flex-wrap">
+      <div className="relative flex items-center gap-3 px-4 py-3 border-b border-rule flex-wrap">
         {/* Symbol + price */}
         <div className="flex items-center gap-3 min-w-[180px]">
-          <div>
-            <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">{symbol}</div>
+          <div className="min-w-0">
+            <div className="ticker text-sm">{symbol}</div>
             {symbolName && (
-              <div className="text-[10px] text-[var(--text-dim)] truncate max-w-[200px]">{symbolName}</div>
+              <div className="text-xs text-muted truncate max-w-[200px]">{symbolName}</div>
             )}
           </div>
           {lastPrice !== undefined && (
-            <div className="flex flex-col items-end">
-              <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+            <div className="flex flex-col items-end tabular-nums">
+              <div className="text-sm font-semibold text-ink">
                 ${lastPrice.toFixed(2)}
               </div>
-              <div
-                className={`font-mono text-[10px] font-medium ${
-                  priceChange >= 0 ? "text-[var(--accent-green)]" : "text-[var(--accent-red)]"
-                }`}
-              >
+              <div className={`text-xs font-medium ${priceChange >= 0 ? "up" : "down"}`}>
                 {priceChange >= 0 ? "+" : ""}
                 {priceChange.toFixed(2)} ({priceChangePct >= 0 ? "+" : ""}
                 {priceChangePct.toFixed(2)}%)
@@ -1075,106 +1150,111 @@ export default function AdvancedChart({
           )}
         </div>
 
-        <div className="w-px h-8 bg-[var(--border-primary)]" />
+        <div className="hidden sm:block w-px h-8 bg-rule" aria-hidden="true" />
 
         {/* Timeframe */}
-        <div className="flex gap-0.5 bg-[var(--bg-muted)] rounded-md p-0.5">
+        <div className="seg" role="group" aria-label="Timeframe">
           {TIME_RANGES.map((tf) => (
             <button
+              type="button"
               key={tf}
               onClick={() => setTimeframe(tf)}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all ${
-                timeframe === tf
-                  ? "bg-[var(--accent-primary)] text-black"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
+              aria-pressed={timeframe === tf}
+              className={`seg-item ${timeframe === tf ? "is-active" : ""}`}
             >
               {tf}
             </button>
           ))}
         </div>
 
-        <div className="w-px h-8 bg-[var(--border-primary)]" />
+        <div className="hidden sm:block w-px h-8 bg-rule" aria-hidden="true" />
 
         {/* Chart mode */}
-        <div className="flex gap-0.5">
+        <div className="seg" role="group" aria-label="Chart type">
           {CHART_MODES.map(({ id, icon: Icon, label }) => (
             <button
+              type="button"
               key={id}
               onClick={() => setMode(id)}
               title={label}
-              className={`p-1.5 rounded transition-all ${
-                mode === id
-                  ? "bg-[var(--bg-muted)] text-[var(--accent-primary)]"
-                  : "text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
-              }`}
+              aria-label={label}
+              aria-pressed={mode === id}
+              className={`seg-item px-2 ${mode === id ? "is-active" : ""}`}
             >
-              <Icon size={15} />
+              <Icon size={15} aria-hidden="true" />
             </button>
           ))}
         </div>
 
-        <div className="w-px h-8 bg-[var(--border-primary)]" />
+        <div className="hidden sm:block w-px h-8 bg-rule" aria-hidden="true" />
 
-        {/* Indicators menu */}
-        <div className="relative">
+        {/* Indicators menu. On phones the menu spans the toolbar instead of hanging off the button. */}
+        <div className="sm:relative">
           <button
+            type="button"
             onClick={() => setShowIndicatorMenu((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--bg-muted)] text-[var(--text-primary)] text-xs font-medium hover:bg-[var(--bg-card-hover,rgba(255,255,255,0.06))] transition-all"
+            aria-haspopup="menu"
+            aria-expanded={showIndicatorMenu}
+            className="btn btn-secondary btn-sm"
           >
-            <Activity size={14} />
+            <Activity size={14} aria-hidden="true" />
             Indicators
-            <span className="text-[10px] text-[var(--accent-primary)]">({activeIndicators.size})</span>
-            <ChevronDown size={12} />
+            <span className="text-muted tabular-nums">({activeIndicators.size})</span>
+            <ChevronDown size={12} aria-hidden="true" className="text-muted" />
           </button>
           {showIndicatorMenu && (
-            <div className="absolute top-full left-0 mt-1 w-[360px] bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg shadow-2xl z-50 max-h-[440px] overflow-auto">
+            <div
+              role="menu"
+              aria-label="Indicators"
+              className="popover absolute inset-x-4 top-full mt-1 sm:inset-x-auto sm:left-0 sm:w-[360px] max-h-[440px] overflow-auto p-1 z-50"
+            >
               {Object.entries(indicatorsByCategory).map(([category, ids]) => (
-                <div key={category} className="border-b border-[var(--border-primary)] last:border-b-0">
-                  <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim)]">
-                    {category}
-                  </div>
+                <div
+                  key={category}
+                  role="group"
+                  aria-label={sentence(category)}
+                  className="py-1 border-b border-rule last:border-b-0"
+                >
+                  <div className="label px-2 pt-1 pb-1.5">{sentence(category)}</div>
                   {ids.map((id) => {
                     const meta = INDICATOR_CATALOG[id];
                     const active = activeIndicators.has(id);
                     const available = normalisedBars.length >= meta.minBars;
                     return (
                       <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={active && available}
                         key={id}
                         onClick={() => available && toggleIndicator(id)}
                         disabled={!available}
                         title={
                           available
                             ? meta.description
-                            : `Needs ${meta.minBars} bars — you have ${normalisedBars.length}. Switch to a longer timeframe.`
+                            : `Needs ${meta.minBars} bars, you have ${normalisedBars.length}. Switch to a longer timeframe.`
                         }
-                        className={`flex items-start justify-between w-full px-3 py-2 text-left transition-colors ${
-                          !available
-                            ? "opacity-40 cursor-not-allowed"
-                            : "hover:bg-[var(--bg-muted)]"
-                        } ${active && available ? "bg-[var(--bg-muted)]/50" : ""}`}
+                        className="menu-item items-start justify-between gap-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:bg-transparent"
                       >
-                        <div className="flex items-start gap-2">
+                        <span className="flex items-start gap-2 min-w-0">
                           <span
                             className="w-2 h-2 rounded-full mt-1.5 shrink-0"
-                            style={{ backgroundColor: meta.color }}
+                            style={{ backgroundColor: `var(--color-${meta.color})` }}
+                            aria-hidden="true"
                           />
-                          <div>
-                            <div className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                          <span className="min-w-0">
+                            <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink">
                               {meta.label}
                               {!available && (
-                                <span className="text-[9px] font-bold uppercase px-1 py-px rounded bg-[var(--accent-red)]/20 text-[var(--accent-red)]">
-                                  ≥{meta.minBars} bars
-                                </span>
+                                <span className="tag tag-warn tabular-nums">≥{meta.minBars} bars</span>
                               )}
-                            </div>
-                            <div className="text-[10px] text-[var(--text-dim)]">{meta.description}</div>
-                          </div>
-                        </div>
+                            </span>
+                            <span className="block text-xs text-muted">{meta.description}</span>
+                          </span>
+                        </span>
                         {active && available ? (
-                          <Eye size={14} className="text-[var(--accent-primary)] shrink-0 mt-0.5" />
+                          <Eye size={14} aria-hidden="true" className="text-accent shrink-0 mt-0.5" />
                         ) : (
-                          <EyeOff size={14} className="text-[var(--text-dim)] shrink-0 mt-0.5" />
+                          <EyeOff size={14} aria-hidden="true" className="text-muted shrink-0 mt-0.5" />
                         )}
                       </button>
                     );
@@ -1186,24 +1266,29 @@ export default function AdvancedChart({
         </div>
 
         {/* Feature buttons */}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <FeatureButton
             icon={Play}
             label="Replay"
             active={replayActive}
             onClick={() => (replayActive ? exitReplay() : startReplay())}
           />
-          <div className="relative">
+          <div className="sm:relative">
             <FeatureButton
               icon={GitCompare}
               label="Compare"
               active={compareSymbols.length > 0}
+              expanded={showCompareMenu}
               badge={compareSymbols.length || undefined}
               onClick={() => setShowCompareMenu((v) => !v)}
             />
             {showCompareMenu && (
-              <div className="absolute top-full left-0 mt-1 w-64 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg shadow-2xl z-50 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim)] mb-2">
+              <div
+                role="dialog"
+                aria-label="Compare symbols"
+                className="popover absolute inset-x-4 top-full mt-1 sm:inset-x-auto sm:left-0 sm:w-64 p-3 z-50"
+              >
+                <div className="label mb-2 tabular-nums">
                   Overlay Symbols ({compareSymbols.length}/5)
                 </div>
                 <form
@@ -1217,36 +1302,38 @@ export default function AdvancedChart({
                     value={compareInput}
                     onChange={(e) => setCompareInput(e.target.value)}
                     placeholder="Symbol…"
-                    className="flex-1 px-2 py-1.5 rounded bg-[var(--bg-muted)] border border-[var(--border-primary)] text-xs font-mono text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:border-[var(--accent-primary)] outline-none"
+                    aria-label="Symbol to compare"
+                    className="field flex-1 min-w-0 min-h-8"
                   />
                   <button
                     type="submit"
-                    className="px-2 py-1.5 rounded bg-[var(--accent-primary)] text-black"
+                    aria-label="Add compare symbol"
+                    className="btn btn-primary btn-icon"
                   >
-                    <Plus size={14} />
+                    <Plus size={14} aria-hidden="true" />
                   </button>
                 </form>
                 {compareSymbols.length === 0 ? (
-                  <div className="text-[11px] text-[var(--text-dim)] text-center py-2">
+                  <div className="text-xs text-muted text-center py-2">
                     No compare symbols
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col">
                     {compareSymbols.map((s, i) => (
-                      <div
-                        key={s}
-                        className="flex items-center gap-2 px-2 py-1.5 rounded bg-[var(--bg-muted)]/50"
-                      >
+                      <div key={s} className="flex items-center gap-2 min-h-8 pl-2">
                         <span
-                          className="w-2 h-2 rounded-full"
-                          style={{ backgroundColor: COMPARE_COLORS[i % COMPARE_COLORS.length] }}
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: `var(--color-${COMPARE_COLORS[i % COMPARE_COLORS.length]})` }}
+                          aria-hidden="true"
                         />
-                        <span className="font-mono text-xs text-[var(--text-primary)] flex-1">{s}</span>
+                        <span className="ticker text-xs flex-1">{s}</span>
                         <button
+                          type="button"
                           onClick={() => removeCompareSymbol(s)}
-                          className="text-[var(--text-muted)] hover:text-[var(--accent-red)]"
+                          aria-label={`Remove ${s}`}
+                          className="btn btn-ghost btn-icon hover:text-down"
                         >
-                          <X size={12} />
+                          <X size={13} aria-hidden="true" />
                         </button>
                       </div>
                     ))}
@@ -1283,57 +1370,57 @@ export default function AdvancedChart({
           <Link
             href={`/backtesting?symbol=${symbol}`}
             title="Backtest this chart"
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] text-[11px] font-semibold hover:bg-[var(--accent-primary)]/20 transition-all"
+            className="btn btn-secondary btn-sm ml-1"
           >
-            <Target size={13} />
+            <Target size={14} aria-hidden="true" />
             Backtest
-            <ArrowRight size={12} />
           </Link>
         </div>
 
         <div className="ml-auto flex items-center gap-1">
           <button
+            type="button"
             onClick={() => setLogScale((v) => !v)}
             title={logScale ? "Linear scale" : "Log scale"}
-            className={`px-2.5 py-1.5 rounded text-[10px] font-bold transition-all ${
-              logScale
-                ? "bg-[var(--accent-primary)] text-black"
-                : "bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
+            aria-label="Log scale"
+            aria-pressed={logScale}
+            className={`btn btn-ghost btn-sm ${logScale ? "is-active bg-paper-3 text-ink" : "text-muted hover:text-ink"}`}
           >
-            LOG
+            Log
           </button>
           <button
+            type="button"
             onClick={takeSnapshot}
             title="Snapshot (PNG)"
-            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:bg-[var(--bg-muted)] transition-all"
+            aria-label="Snapshot (PNG)"
+            className="btn btn-ghost btn-icon text-muted hover:text-ink"
           >
-            <Camera size={15} />
+            <Camera size={15} aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* --- Legend strip: active indicator readouts --- */}
       {(hoverOHLC || activeIndicators.size > 0) && (
-        <div className="flex items-center gap-4 px-4 py-2 border-b border-[var(--border-primary)] flex-wrap text-[10px] font-mono">
+        <div className="flex items-center gap-x-4 gap-y-1 px-4 py-2 border-b border-rule flex-wrap text-xs tabular-nums">
           {hoverOHLC && (
             <>
-              <span className="text-[var(--text-dim)]">
-                O <span className="text-[var(--text-primary)]">{hoverOHLC.open.toFixed(2)}</span>
+              <span className="text-muted">
+                O <span className="text-ink">{hoverOHLC.open.toFixed(2)}</span>
               </span>
-              <span className="text-[var(--text-dim)]">
-                H <span className="text-[var(--accent-green)]">{hoverOHLC.high.toFixed(2)}</span>
+              <span className="text-muted">
+                H <span className="text-ink">{hoverOHLC.high.toFixed(2)}</span>
               </span>
-              <span className="text-[var(--text-dim)]">
-                L <span className="text-[var(--accent-red)]">{hoverOHLC.low.toFixed(2)}</span>
+              <span className="text-muted">
+                L <span className="text-ink">{hoverOHLC.low.toFixed(2)}</span>
               </span>
-              <span className="text-[var(--text-dim)]">
-                C <span className="text-[var(--text-primary)]">{hoverOHLC.close.toFixed(2)}</span>
+              <span className="text-muted">
+                C <span className="text-ink">{hoverOHLC.close.toFixed(2)}</span>
               </span>
-              <span className="text-[var(--text-dim)]">
-                V <span className="text-[var(--text-primary)]">{hoverOHLC.volume.toLocaleString()}</span>
+              <span className="text-muted">
+                V <span className="text-ink">{hoverOHLC.volume.toLocaleString()}</span>
               </span>
-              <div className="w-px h-3 bg-[var(--border-primary)]" />
+              <div className="w-px h-3 bg-rule" aria-hidden="true" />
             </>
           )}
           {Array.from(activeIndicators).map((id) => {
@@ -1350,13 +1437,17 @@ export default function AdvancedChart({
                     : undefined
                 }
               >
-                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.color }} />
-                <span className="text-[var(--text-muted)]">{meta.shortLabel}</span>
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: `var(--color-${meta.color})` }}
+                  aria-hidden="true"
+                />
+                <span className="text-muted">{meta.shortLabel}</span>
                 {!available ? (
-                  <span className="text-[var(--accent-red)] text-[9px] font-bold">n/a</span>
+                  <span className="text-warn text-xs font-semibold">n/a</span>
                 ) : (
                   val !== null && val !== undefined && (
-                    <span className="text-[var(--text-primary)]">{val.toFixed(2)}</span>
+                    <span className="text-ink">{val.toFixed(2)}</span>
                   )
                 )}
               </span>
@@ -1366,35 +1457,38 @@ export default function AdvancedChart({
       )}
 
       {/* --- Body: left toolbar + chart area --- */}
-      <div className="flex flex-1" style={{ minHeight: chartHeight }}>
+      <div className="relative flex flex-1" style={{ minHeight: chartHeight }}>
         {/* Drawing toolbar (vertical) */}
-        <div className="flex flex-col gap-1 p-2 border-r border-[var(--border-primary)] bg-[var(--bg-card)]">
+        <div className="flex flex-col gap-1 p-2 border-r border-rule bg-paper-2" role="group" aria-label="Drawing tools">
           {DRAWING_TOOLS.map(({ id, icon: Icon, label }) => (
             <button
+              type="button"
               key={id}
               onClick={() => setActiveTool(id)}
               title={label}
-              className={`p-2 rounded-md transition-all ${
-                activeTool === id
-                  ? "bg-[var(--accent-primary)]/20 text-[var(--accent-primary)]"
-                  : "text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+              aria-label={label}
+              aria-pressed={activeTool === id}
+              className={`btn btn-ghost btn-icon ${
+                activeTool === id ? "is-active bg-paper-3 text-ink" : "text-muted hover:text-ink"
               }`}
             >
-              <Icon size={16} />
+              <Icon size={16} aria-hidden="true" />
             </button>
           ))}
-          <div className="h-px bg-[var(--border-primary)] my-1" />
+          <div className="h-px bg-rule my-1" aria-hidden="true" />
           <button
+            type="button"
             onClick={clearAllDrawings}
             title="Clear all drawings"
+            aria-label="Clear all drawings"
             disabled={drawings.length === 0}
-            className="p-2 rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--accent-red)] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)] transition-all"
+            className="btn btn-ghost btn-icon text-muted enabled:hover:text-down"
           >
-            <Trash2 size={16} />
+            <Trash2 size={16} aria-hidden="true" />
           </button>
           {drawings.length > 0 && (
             <div className="mt-auto px-1">
-              <div className="text-[9px] font-mono text-center text-[var(--text-dim)]">
+              <div className="text-xs tabular-nums text-center text-muted">
                 {drawings.length}
               </div>
             </div>
@@ -1425,48 +1519,53 @@ export default function AdvancedChart({
             />
           )}
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-card)]/60 z-20">
-              <Loader2 size={28} className="text-[var(--accent-primary)] animate-spin" />
+            <div
+              role="status"
+              aria-label="Loading chart"
+              className="absolute inset-0 flex items-center justify-center bg-paper-2/60 z-20"
+            >
+              <Loader2 size={28} aria-hidden="true" className="text-accent animate-spin motion-reduce:animate-none" />
             </div>
           )}
           {!isLoading && bars.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-[var(--text-muted)] pointer-events-none">
+            <div className="absolute inset-0 flex items-center justify-center text-sm text-muted pointer-events-none">
               No chart data available
             </div>
           )}
         </div>
 
-        {/* Patterns side panel */}
+        {/* Patterns side panel. On phones it lies over the chart instead of squeezing it. */}
         {showPatterns && (
-          <div className="w-[280px] border-l border-[var(--border-primary)] bg-[var(--bg-card)] overflow-auto flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-primary)] sticky top-0 bg-[var(--bg-card)] z-10">
-              <div className="flex items-center gap-2">
-                <Scan size={14} className="text-[var(--accent-primary)]" />
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
+          <aside
+            aria-labelledby="chart-patterns-title"
+            className="absolute inset-y-0 right-0 z-30 w-[min(280px,85%)] sm:static sm:z-auto sm:w-[280px] shrink-0 border-l border-rule bg-paper-2 overflow-auto flex flex-col"
+          >
+            <div className="panel-head sticky top-0 bg-paper-2 z-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <Scan size={14} aria-hidden="true" className="text-muted shrink-0" />
+                <h2 id="chart-patterns-title" className="panel-title">
                   Detected Patterns
-                </span>
-                <span className="text-[10px] text-[var(--text-dim)]">({patterns.length})</span>
+                </h2>
+                <span className="text-xs text-muted tabular-nums">({patterns.length})</span>
               </div>
               <button
+                type="button"
                 onClick={() => setShowPatterns(false)}
-                className="text-[var(--text-muted)] hover:text-[var(--accent-red)] p-1"
+                aria-label="Close patterns"
+                className="btn btn-ghost btn-icon"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
             {patterns.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-                <div className="w-10 h-10 rounded-full bg-[var(--bg-muted)] flex items-center justify-center">
-                  <Scan size={18} className="text-[var(--text-dim)]" />
-                </div>
-                <div className="text-xs font-medium text-[var(--text-primary)]">
-                  No patterns detected
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)] leading-relaxed">
+              <div className="empty flex-1 justify-center">
+                <Scan size={22} aria-hidden="true" className="text-muted" />
+                <span className="empty-title">No patterns detected</span>
+                <p className="text-xs text-muted leading-relaxed">
                   {effectiveBars.length < 20 ? (
                     <>
                       Not enough bars to analyse ({effectiveBars.length}/20 minimum).
-                      Try a longer timeframe like <span className="text-[var(--accent-primary)] font-semibold">6M</span> or <span className="text-[var(--accent-primary)] font-semibold">1Y</span>.
+                      Try a longer timeframe like <span className="font-semibold text-ink-2">6M</span> or <span className="font-semibold text-ink-2">1Y</span>.
                     </>
                   ) : (
                     <>
@@ -1474,45 +1573,40 @@ export default function AdvancedChart({
                       Try a different symbol, a longer timeframe, or a different date range via replay mode.
                     </>
                   )}
-                </div>
+                </p>
                 <button
+                  type="button"
                   onClick={rescanPatterns}
-                  className="mt-2 px-3 py-1.5 rounded text-[10px] font-semibold bg-[var(--bg-muted)] text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-black transition-all"
+                  className="btn btn-secondary btn-sm mt-2"
                 >
                   Re-scan
                 </button>
               </div>
             ) : (
-              <div className="flex-1 divide-y divide-[var(--border-primary)]">
+              <div className="flex-1 divide-y divide-rule">
                 {patterns.map((p, i) => (
                   <div key={i} className="px-4 py-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-semibold text-ink">
                         {p.label}
                       </span>
                       <span
-                        className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
-                          p.bias === "bullish"
-                            ? "bg-[var(--accent-green)]/20 text-[var(--accent-green)]"
-                            : p.bias === "bearish"
-                            ? "bg-[var(--accent-red)]/20 text-[var(--accent-red)]"
-                            : "bg-[var(--text-muted)]/20 text-[var(--text-muted)]"
-                        }`}
+                        className="tag"
                       >
-                        {p.bias}
+                        {sentence(p.bias)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                    <div className="flex items-center justify-between text-xs text-muted tabular-nums">
                       <span>
-                        Bars {p.startIndex}–{p.endIndex}
+                        Bars {p.startIndex} to {p.endIndex}
                       </span>
-                      <span className="font-mono">
+                      <span>
                         {(p.confidence * 100).toFixed(0)}% conf.
                       </span>
                     </div>
-                    <div className="mt-2 h-1 rounded-full bg-[var(--bg-muted)]">
+                    <div className="mt-2 h-1 rounded-full bg-paper-3" aria-hidden="true">
                       <div
-                        className="h-full rounded-full bg-[var(--accent-primary)]"
+                        className="h-full rounded-full bg-series-1"
                         style={{ width: `${p.confidence * 100}%` }}
                       />
                     </div>
@@ -1520,44 +1614,45 @@ export default function AdvancedChart({
                 ))}
               </div>
             )}
-            <div className="px-4 py-2 border-t border-[var(--border-primary)] text-[10px] text-[var(--text-dim)]">
+            <div className="px-4 py-2 border-t border-rule text-xs text-muted">
               Heuristic detection. Always verify visually.
             </div>
-          </div>
+          </aside>
         )}
 
-        {/* News side panel */}
+        {/* News side panel. On phones it lies over the chart instead of squeezing it. */}
         {showNews && (
-          <div className="w-[300px] border-l border-[var(--border-primary)] bg-[var(--bg-card)] overflow-auto flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-primary)] sticky top-0 bg-[var(--bg-card)] z-10">
-              <div className="flex items-center gap-2">
-                <Newspaper size={14} className="text-[#A855F7]" />
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
+          <aside
+            aria-labelledby="chart-news-title"
+            className="absolute inset-y-0 right-0 z-30 w-[min(300px,85%)] sm:static sm:z-auto sm:w-[300px] shrink-0 border-l border-rule bg-paper-2 overflow-auto flex flex-col"
+          >
+            <div className="panel-head sticky top-0 bg-paper-2 z-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <Newspaper size={14} aria-hidden="true" className="text-muted shrink-0" />
+                <h2 id="chart-news-title" className="panel-title">
                   Recent News
-                </span>
-                <span className="text-[10px] text-[var(--text-dim)]">({newsArticles.length})</span>
+                </h2>
+                <span className="text-xs text-muted tabular-nums">({newsArticles.length})</span>
               </div>
               <button
+                type="button"
                 onClick={() => setShowNews(false)}
-                className="text-[var(--text-muted)] hover:text-[var(--accent-red)] p-1"
+                aria-label="Close news"
+                className="btn btn-ghost btn-icon"
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
             {newsArticles.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-                <div className="w-10 h-10 rounded-full bg-[var(--bg-muted)] flex items-center justify-center">
-                  <Newspaper size={18} className="text-[var(--text-dim)]" />
-                </div>
-                <div className="text-xs font-medium text-[var(--text-primary)]">
-                  No recent news
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)]">
+              <div className="empty flex-1 justify-center">
+                <Newspaper size={22} aria-hidden="true" className="text-muted" />
+                <span className="empty-title">No recent news</span>
+                <p className="text-xs text-muted">
                   No articles available for {symbol}. Try a different symbol.
-                </div>
+                </p>
               </div>
             ) : (
-              <div className="flex-1 divide-y divide-[var(--border-primary)]">
+              <div className="flex-1 divide-y divide-rule">
                 {newsArticles.map((article, i) => (
                   <NewsItem
                     key={i}
@@ -1593,10 +1688,11 @@ export default function AdvancedChart({
                 ))}
               </div>
             )}
-            <div className="px-4 py-2 border-t border-[var(--border-primary)] text-[10px] text-[var(--text-dim)]">
-              Click article to open · click arrow to jump on chart
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 px-4 py-2 border-t border-rule text-xs text-muted">
+              <span>Click article to open</span>
+              <span>Click arrow to jump on chart</span>
             </div>
-          </div>
+          </aside>
         )}
       </div>
 
@@ -1627,28 +1723,27 @@ interface FeatureButtonProps {
   icon: typeof Bell;
   label: string;
   active?: boolean;
+  /** For a button that opens a popover: whether it is open. Toggles leave it out and report aria-pressed. */
+  expanded?: boolean;
   badge?: number;
   onClick: () => void;
 }
 
-function FeatureButton({ icon: Icon, label, active, badge, onClick }: FeatureButtonProps) {
+function FeatureButton({ icon: Icon, label, active, expanded, badge, onClick }: FeatureButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
       title={label}
-      className={`flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] font-medium transition-all ${
-        active
-          ? "bg-[var(--accent-primary)]/20 text-[var(--accent-primary)]"
-          : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
-      }`}
+      aria-label={badge !== undefined ? `${label} (${badge})` : label}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
+      aria-haspopup={expanded === undefined ? undefined : "dialog"}
+      className={`btn btn-ghost btn-sm px-2 xl:px-3 ${active ? "is-active bg-paper-3 text-ink" : "text-muted hover:text-ink"}`}
     >
-      <Icon size={13} />
+      <Icon size={14} aria-hidden="true" />
       <span className="hidden xl:inline">{label}</span>
-      {badge !== undefined && (
-        <span className="text-[9px] font-bold bg-[var(--accent-primary)]/30 text-[var(--accent-primary)] px-1 rounded">
-          {badge}
-        </span>
-      )}
+      {badge !== undefined && <span className="text-muted tabular-nums">{badge}</span>}
     </button>
   );
 }
@@ -1676,20 +1771,20 @@ function NewsItem({
     : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 
   return (
-    <div className="group relative flex gap-3 px-4 py-3 hover:bg-[var(--bg-muted)]/40 transition-colors">
+    <div className="group relative flex gap-3 px-4 py-3 hover:bg-paper-3/40 transition-colors">
       {article.thumbnail ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={article.thumbnail}
           alt=""
-          className="w-14 h-14 rounded-md object-cover shrink-0 bg-[var(--bg-muted)]"
+          className="w-14 h-14 rounded-md object-cover shrink-0 bg-paper-3"
           onError={(e) => {
             (e.target as HTMLImageElement).style.display = "none";
           }}
         />
       ) : (
-        <div className="w-14 h-14 rounded-md bg-[var(--bg-muted)] shrink-0 flex items-center justify-center">
-          <Newspaper size={18} className="text-[var(--text-dim)]" />
+        <div className="w-14 h-14 rounded-md bg-paper-3 shrink-0 flex items-center justify-center" aria-hidden="true">
+          <Newspaper size={18} className="text-muted" />
         </div>
       )}
       <div className="flex-1 min-w-0 flex flex-col gap-1">
@@ -1697,22 +1792,22 @@ function NewsItem({
           href={article.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs font-semibold text-[var(--text-primary)] leading-snug line-clamp-3 hover:text-[var(--accent-primary)] transition-colors"
+          className="text-xs font-semibold text-ink leading-snug line-clamp-3 hover:underline underline-offset-4 rounded-sm"
         >
           {article.title}
         </a>
-        <div className="flex items-center gap-2 text-[10px] text-[var(--text-dim)]">
-          <span className="font-semibold text-[var(--text-muted)] truncate max-w-[120px]">
+        <div className="flex items-center gap-3 text-xs text-muted">
+          <span className="font-semibold truncate max-w-[120px]">
             {article.source}
           </span>
-          <span>·</span>
-          <span>{ageLabel}</span>
+          <span className="tabular-nums">{ageLabel}</span>
         </div>
         <button
+          type="button"
           onClick={onJumpToBar}
-          className="flex items-center gap-1 text-[10px] font-medium text-[#A855F7] hover:text-[#C084FC] mt-0.5 transition-colors self-start"
+          className="inline-flex items-center gap-1 self-start mt-0.5 text-xs font-medium text-ink-2 hover:text-ink hover:underline underline-offset-4 rounded-sm transition-colors"
         >
-          <ArrowRight size={10} />
+          <ArrowRight size={12} aria-hidden="true" />
           Jump to chart
         </button>
       </div>
