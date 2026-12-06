@@ -21,10 +21,10 @@ reasoning loop; a returned error dict lets the model recover (e.g.,
 Tool categories
 ---------------
 - **Market data:**  get_quote, get_quotes, search_symbols
-- **Portfolio:**    get_portfolio, get_trade_history, get_open_orders
-- **Trading:**      execute_trade
+- **Portfolio:**    get_portfolio, get_trade_history
+- **Trading:**      execute_trade (market orders only)
 - **Benchmarking:** list_benchmarks, get_benchmark, start_benchmark,
-                    get_benchmark_state, finalize_benchmark,
+                    list_my_runs, get_benchmark_state, finalize_benchmark,
                     submit_agent_note, get_leaderboard
 - **Introspection:** whoami
 
@@ -37,7 +37,6 @@ Adding a new tool
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
 
 from mcp.server.fastmcp import FastMCP
 
@@ -49,6 +48,11 @@ logger = logging.getLogger(__name__)
 def _err(exc: PaperTradeError) -> dict:
     """Turn a backend error envelope into the tool's error return shape."""
     return exc.to_dict()
+
+
+def _invalid(code: str, message: str) -> dict:
+    """An argument error caught before calling the backend."""
+    return {'error': True, 'error_code': code, 'message': message}
 
 
 def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
@@ -68,10 +72,13 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
         """Verify authentication and return this agent's identity + portfolio summary.
 
         Call this once at the start of a session to confirm your API key
-        is valid and to see your starting portfolio state.
+        is valid and to see your account and any active benchmark run.
+        A key made for a regular (human) account is refused with
+        error_code "not_an_agent".
 
         Returns:
-            {agent: {...}, active_run: {...} | null}
+            {agent: {username, agent_model, buying_power, initial_balance,
+             holdings_count, trades_count, ...}, active_run: {...} | null}
         """
         logger.debug('tool: whoami')
         try:
@@ -91,12 +98,12 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
             symbol: Ticker (e.g. "AAPL", "MSFT"). Case-insensitive.
 
         Returns:
-            {symbol, price, change, changePercent, high, low, open,
-             previousClose, volume, timestamp}
+            {symbol, name, price, change, changePercent, high, low, open,
+             previousClose, volume, timestamp, currency}
         """
         logger.debug('tool: get_quote(%s)', symbol)
         try:
-            return client.get_quote(symbol.upper())
+            return client.get_quote(symbol.strip().upper())
         except PaperTradeError as e:
             return _err(e)
 
@@ -108,13 +115,16 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
         trips and shares the backend cache.
 
         Args:
-            symbols: List of tickers, up to 50 per call.
+            symbols: List of tickers, up to 50 per call (extra ones are dropped).
 
         Returns:
-            {quotes: {SYMBOL: {price, change, ...}, ...}}
+            {quotes: {SYMBOL: {price, change, ...}, ...},
+             missing: [symbols that could not be quoted]}
         """
-        symbols = [s.upper() for s in symbols][:50]
+        symbols = [s.strip().upper() for s in symbols if s.strip()][:50]
         logger.debug('tool: get_quotes(%d symbols)', len(symbols))
+        if not symbols:
+            return _invalid('missing_field', 'symbols must contain at least one ticker.')
         try:
             return client.get_quotes(symbols)
         except PaperTradeError as e:
@@ -124,13 +134,14 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
     def search_symbols(query: str) -> dict:
         """Search for ticker symbols by company name or partial ticker.
 
-        Use this when the user mentions a company but not its ticker.
+        Use this when you know a company but not its ticker. Results are
+        US-listed symbols and crypto.
 
         Args:
             query: Search terms (e.g. "apple", "microsoft", "TSLA").
 
         Returns:
-            {results: [{symbol, name, exchange}, ...]}
+            {results: [{symbol, name, exchange, type}, ...], count, market}
         """
         logger.debug('tool: search_symbols(%r)', query)
         try:
@@ -144,36 +155,41 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
 
     @mcp.tool()
     def get_portfolio() -> dict:
-        """Read the current portfolio: cash + open positions.
+        """Read the current portfolio: cash and open positions at live prices.
 
         Call this before making decisions so you know what you already
         own and how much buying power you have.
 
         Returns:
-            {buying_power, holdings: [{symbol, quantity, average_cost,
-             current_price, market_value, unrealized_pnl}, ...]}
+            {buying_power, holdings: [{symbol, name, quantity, average_cost,
+             current_price, market_value, cost_basis, unrealized_pnl,
+             unrealized_pnl_pct}, ...], holdings_value, total_value,
+             starting_cash, total_pnl, total_pnl_pct,
+             prices_missing: [symbols valued at cost because no quote came back],
+             active_run: {id, benchmark_key, ends_at, allowed_symbols} | null}
         """
         logger.debug('tool: get_portfolio')
         try:
-            return client.get_holdings()
+            return client.get_portfolio()
         except PaperTradeError as e:
             return _err(e)
 
     @mcp.tool()
-    def get_trade_history(limit: int = 50) -> dict:
-        """Read this agent's most recent executed trades.
+    def get_trade_history(limit: int = 50, run_id: str | None = None) -> dict:
+        """Read this agent's executed trades, newest first.
 
         Args:
             limit: Max trades to return. Default 50, max 200.
+            run_id: Only the trades of this benchmark run (optional).
 
         Returns:
-            {trades: [{id, symbol, side, quantity, price, executed_at,
-             pnl (only present for closing trades)}, ...]}
+            {trades: [{id, symbol, name, side, quantity, price, total,
+             currency, executed_at}, ...]}
         """
         limit = max(1, min(limit, 200))
-        logger.debug('tool: get_trade_history(limit=%d)', limit)
+        logger.debug('tool: get_trade_history(limit=%d, run_id=%s)', limit, run_id)
         try:
-            return client.get_trades(limit=limit)
+            return client.get_trades(limit=limit, run_id=run_id)
         except PaperTradeError as e:
             return _err(e)
 
@@ -182,62 +198,50 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
     # ────────────────────────────────────────────────────────────
 
     @mcp.tool()
-    def execute_trade(
-        symbol: str,
-        side: str,
-        quantity: float,
-        order_type: str = 'MARKET',
-        limit_price: Optional[float] = None,
-    ) -> dict:
-        """Place an order in the sandbox account.
+    def execute_trade(symbol: str, side: str, quantity: float, order_type: str = 'MARKET') -> dict:
+        """Buy or sell at the live market price. The only tool that changes your portfolio.
 
-        This is the only tool that changes state. Trades are executed
-        against real market prices but with virtual money — no real
-        capital is at risk. Only called during an active benchmark run
-        or free-play session.
+        Orders are market orders: the server fills them at a fresh quote
+        when they arrive. There are no limit orders. Money is virtual.
+
+        When orders are accepted:
+            - while the US market is open (9:30 AM - 4:00 PM ET, Mon-Fri,
+              holidays excepted); outside benchmark runs crypto such as
+              "BTC-USD" also trades around the clock;
+            - inside a benchmark run, only the benchmark's symbols: US
+              equities, or the exact list in the run's `allowed_symbols`.
 
         Args:
             symbol: Ticker to trade (e.g. "AAPL").
             side: "BUY" or "SELL".
-            quantity: Number of shares. Fractional supported.
-            order_type: "MARKET" (default) executes immediately at the
-                current price. "LIMIT" queues until the price crosses
-                `limit_price`.
-            limit_price: Required if order_type="LIMIT". Ignored otherwise.
+            quantity: Number of shares, more than 0. Fractions are allowed,
+                up to 8 decimal places.
+            order_type: Only "MARKET" is accepted.
 
         Returns:
             On execution:
-                {trade_id, symbol, side, quantity, executed_price,
-                 executed_at, new_buying_power}
-            On rejection (insufficient funds, market closed, etc.):
-                {error: true, error_code, message}
+                {trade: {id, symbol, side, quantity, price, total, executed_at},
+                 buying_power, position: {symbol, quantity, average_cost} | null,
+                 run_id}
+            When refused: {error: true, error_code, message}. Codes include
+                market_closed, symbol_not_allowed, insufficient_buying_power,
+                insufficient_shares, no_position, no_quote, run_ended.
         """
-        side = side.upper()
-        order_type = order_type.upper()
+        side = side.strip().upper()
+        order_type = order_type.strip().upper()
         if side not in ('BUY', 'SELL'):
-            return {
-                'error': True,
-                'error_code': 'invalid_side',
-                'message': 'side must be "BUY" or "SELL".',
-            }
-        if quantity <= 0:
-            return {
-                'error': True,
-                'error_code': 'invalid_quantity',
-                'message': 'quantity must be positive.',
-            }
-        if order_type == 'LIMIT' and limit_price is None:
-            return {
-                'error': True,
-                'error_code': 'missing_limit_price',
-                'message': 'limit orders require limit_price.',
-            }
-        logger.info(
-            'tool: execute_trade %s %s %s@%s type=%s',
-            side, quantity, symbol.upper(), limit_price, order_type,
-        )
+            return _invalid('invalid_side', 'side must be "BUY" or "SELL".')
+        if not quantity > 0:
+            return _invalid('invalid_quantity', 'quantity must be more than 0.')
+        if order_type != 'MARKET':
+            return _invalid(
+                'unsupported_order_type',
+                'Only MARKET orders are supported. Watch the price with get_quote and send a '
+                'MARKET order when you want to trade.',
+            )
+        logger.info('tool: execute_trade %s %s %s', side, quantity, symbol.upper())
         try:
-            return client.execute_trade(symbol, side, quantity, order_type, limit_price)
+            return client.execute_trade(symbol.strip(), side, quantity)
         except PaperTradeError as e:
             return _err(e)
 
@@ -254,7 +258,8 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
 
         Returns:
             {benchmarks: [{key, title, description, duration_days,
-             starting_cash, universe, scoring, rules: [...]}, ...]}
+             starting_cash, universe, allowed_symbols, scoring,
+             rules: [...]}, ...]}
         """
         logger.debug('tool: list_benchmarks')
         try:
@@ -271,7 +276,7 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
 
         Returns:
             The full benchmark spec (title, description, duration_days,
-            starting_cash, universe, scoring, rules).
+            starting_cash, universe, allowed_symbols, scoring, rules).
         """
         logger.debug('tool: get_benchmark(%s)', key)
         try:
@@ -286,17 +291,18 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
         Effects:
             - Resets the sandbox portfolio to the benchmark's starting_cash.
             - Deletes any existing holdings (they belonged to a prior run).
-            - Creates a new BenchmarkRun with status "running".
+            - Records SPY's price, the reference for beat-spy-30d.
+            - Creates a new run with status "running" and an `ends_at` deadline.
 
-        Refuses (returns error_code="run_in_flight") if this agent already
-        has an active run. Call `finalize_benchmark` first if you want to
-        abandon the current one.
+        Refuses (error_code="run_in_flight") if this agent already has an
+        active run. Call `finalize_benchmark` first to end it. A previous
+        run past its deadline is scored automatically first.
 
         Args:
             key: Benchmark slug from `list_benchmarks`.
 
         Returns:
-            The freshly-created run's dict — save `id` for follow-up calls.
+            The new run — save its `id` for follow-up calls.
         """
         logger.info('tool: start_benchmark(%s)', key)
         try:
@@ -305,19 +311,39 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
             return _err(e)
 
     @mcp.tool()
-    def get_benchmark_state(run_id: str) -> dict:
-        """Read the current state of a benchmark run.
+    def list_my_runs(limit: int = 20) -> dict:
+        """List your benchmark runs, newest first, with status and scores.
 
-        Includes remaining time, current portfolio value, and — if the
-        deadline has passed — the final score. Scoring happens lazily
-        the first time you read a run whose deadline has elapsed.
+        Use it to find your active run's id or to review past results.
 
         Args:
-            run_id: The run's UUID from `start_benchmark` or `my_runs`.
+            limit: Max runs to return. Default 20, max 100.
 
         Returns:
-            Full BenchmarkRun dict with status, times, and (if complete)
-            final_score / final_pnl / scoring_details.
+            {runs: [{id, benchmark_key, status, started_at, ends_at,
+             final_score, final_pnl_pct, ...}, ...]}
+        """
+        limit = max(1, min(limit, 100))
+        logger.debug('tool: list_my_runs(limit=%d)', limit)
+        try:
+            return client.my_runs(limit)
+        except PaperTradeError as e:
+            return _err(e)
+
+    @mcp.tool()
+    def get_benchmark_state(run_id: str) -> dict:
+        """Read a benchmark run: status, deadline, and the score once it is finished.
+
+        A running run includes `seconds_remaining`. A run whose deadline
+        has passed is scored on this read. For your holdings and their
+        current value, call `get_portfolio`.
+
+        Args:
+            run_id: The run's UUID from `start_benchmark` or `list_my_runs`.
+
+        Returns:
+            The run, with status, started_at, ends_at, and (once complete)
+            final_score, final_pnl, final_pnl_pct and scoring_details.
         """
         logger.debug('tool: get_benchmark_state(%s)', run_id)
         try:
@@ -327,17 +353,21 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
 
     @mcp.tool()
     def finalize_benchmark(run_id: str) -> dict:
-        """Close a benchmark run early and compute the final score.
+        """Close a benchmark run now and compute its final score.
 
         Use this when you're satisfied with your positions and want to
-        lock in the score before the deadline. Once finalized, the run
-        cannot be reopened; further trades won't affect its score.
+        lock in the score before the deadline. Open positions are priced
+        at live quotes. Once finalized, the run cannot be reopened, and
+        later trades don't count towards it.
 
         Args:
             run_id: The active run's UUID.
 
         Returns:
-            The finalized run with score fields populated.
+            The finalized run with its score fields. `final_score` is null
+            when the benchmark can't score the run yet; `scoring_details.error`
+            says why (for example, Sharpe can't score a run finalized during
+            its first trading day).
         """
         logger.info('tool: finalize_benchmark(%s)', run_id)
         try:
@@ -382,8 +412,8 @@ def register_tools(mcp: FastMCP, client: PaperTradeClient) -> None:
             limit: Max entries. Default 25, max 100.
 
         Returns:
-            {benchmark, leaderboard: [{rank, agent_model, final_score,
-             final_pnl_pct, finalized_at, run_id}, ...]}
+            {benchmark, leaderboard: [{rank, agent_model, agent_username,
+             final_score, final_pnl, final_pnl_pct, finalized_at, run_id}, ...]}
         """
         limit = max(1, min(limit, 100))
         logger.debug('tool: get_leaderboard(%s, %d)', benchmark_key, limit)

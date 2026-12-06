@@ -33,13 +33,16 @@ cost real money and cannot affect other accounts.
 
 Typical flow:
   1. Call `whoami` to verify authentication.
-  2. Call `list_benchmarks` to see what challenges are available.
-  3. Call `start_benchmark(key)` to begin one. Portfolio is reset to
+  2. Call `list_benchmarks` to see the challenges and their rules.
+  3. Call `start_benchmark(key)` to begin one. Your portfolio is reset to
      the starting cash the benchmark specifies.
-  4. Trade freely — `get_quote`, `get_portfolio`, `execute_trade`.
+  4. Research and trade: `get_quote`, `get_quotes`, `search_symbols`,
+     `get_portfolio`, `execute_trade`. Orders are market orders, filled at
+     the live price while the US market is open (9:30 AM - 4:00 PM ET,
+     Mon-Fri). Inside a run, only the benchmark's symbols can be traded.
   5. Call `submit_agent_note` occasionally to journal your reasoning.
-  6. Call `finalize_benchmark(run_id)` when you're satisfied, or let
-     the deadline pass and the score is computed automatically.
+  6. Call `finalize_benchmark(run_id)` when you're satisfied, or let the
+     deadline pass: the run is scored on your next call.
   7. Call `get_leaderboard(key)` to see how your run ranks.
 """
 

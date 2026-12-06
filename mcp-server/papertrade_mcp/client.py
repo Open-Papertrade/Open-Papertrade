@@ -12,10 +12,10 @@ the HTTP layer isolated has two benefits:
 
 Error handling model
 --------------------
-The Django views return `{"error_code": "...", "message": "..."}` on
-error. `PaperTradeError` wraps that envelope so tools can catch it and
-turn it into the model-friendly `{"error": "..."}` JSON responses that
-MCP callers expect.
+The agent endpoints return `{"error_code": "...", "message": "..."}` on
+error; other endpoints use `{"error": "..."}` or DRF's `{"detail": "..."}`.
+`PaperTradeError` turns any of these into one shape, so tools can catch it
+and return the model-friendly `{"error": true, "error_code", "message"}`.
 
 Every method logs (at DEBUG for happy paths, INFO for state changes,
 WARNING for backend errors, EXCEPTION for network failures).
@@ -23,19 +23,21 @@ WARNING for backend errors, EXCEPTION for network failures).
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any
+from urllib.parse import quote
 
 import httpx
 
+from ._version import __version__
 from .config import get_settings
 
 logger = logging.getLogger(__name__)
 
 
 class PaperTradeError(Exception):
-    """Backend returned a structured error. Fields mirror the JSON envelope."""
+    """Backend returned an error. Fields mirror the JSON envelope."""
 
-    def __init__(self, code: str, message: str, status: int, extra: Optional[dict] = None):
+    def __init__(self, code: str, message: str, status: int, extra: dict | None = None):
         super().__init__(f'{code}: {message}')
         self.code = code
         self.message = message
@@ -50,6 +52,36 @@ class PaperTradeError(Exception):
             'http_status': self.status,
             **self.extra,
         }
+
+
+def _error_from_response(resp: httpx.Response, body: Any) -> PaperTradeError:
+    """Build a PaperTradeError from whichever error shape the backend sent."""
+    status = resp.status_code
+    if not isinstance(body, dict):
+        text = resp.text.strip()
+        if text.startswith('<'):
+            message = f'The backend returned HTTP {status} with an HTML page; check its logs.'
+        else:
+            message = text[:400] or f'The backend returned HTTP {status}.'
+        return PaperTradeError(f'http_{status}', message, status)
+
+    message = body.get('message') or body.get('detail')
+    if not message and isinstance(body.get('error'), str):
+        message = body['error']
+    if not message and isinstance(body.get('errors'), list) and body['errors']:
+        first = body['errors'][0]
+        message = first.get('message') if isinstance(first, dict) else str(first)
+    # Only the agent API's envelope carries useful extra fields (run_id, cost, held...).
+    extra = (
+        {k: v for k, v in body.items() if k not in ('error_code', 'message')}
+        if 'error_code' in body else {}
+    )
+    return PaperTradeError(
+        code=body.get('error_code') or f'http_{status}',
+        message=str(message or f'The backend returned HTTP {status}.'),
+        status=status,
+        extra=extra,
+    )
 
 
 class PaperTradeClient:
@@ -68,7 +100,7 @@ class PaperTradeClient:
             timeout=s.http_timeout,
             headers={
                 'Authorization': f'Bearer {s.api_key}',
-                'User-Agent': 'papertrade-mcp/0.1.0',
+                'User-Agent': f'papertrade-mcp/{__version__}',
                 'Accept': 'application/json',
             },
         )
@@ -88,7 +120,7 @@ class PaperTradeClient:
                 'network_error',
                 f'Could not reach the backend at {self.base}: {e}',
                 status=0,
-            )
+            ) from e
 
         # 204 No Content — some DELETEs return empty bodies.
         if resp.status_code == 204:
@@ -97,20 +129,17 @@ class PaperTradeClient:
         try:
             body = resp.json()
         except ValueError:
-            body = {'raw': resp.text}
+            body = None
 
         if resp.is_error:
-            code = (body or {}).get('error_code') or f'http_{resp.status_code}'
-            message = (body or {}).get('message') or (body or {}).get('detail') or resp.text[:400]
-            logger.warning(
-                'http: %s %s → %d %s',
-                method, path, resp.status_code, message[:200],
-            )
+            error = _error_from_response(resp, body)
+            logger.warning('http: %s %s → %d %s', method, path, resp.status_code, error.message[:200])
+            raise error
+        if body is None:
             raise PaperTradeError(
-                code=code,
-                message=message,
+                'bad_response',
+                f'The backend answered {method} {path} with something other than JSON.',
                 status=resp.status_code,
-                extra={k: v for k, v in body.items() if k not in ('error_code', 'message')} if isinstance(body, dict) else None,
             )
 
         logger.debug('http: %s %s → %d ok', method, path, resp.status_code)
@@ -119,11 +148,8 @@ class PaperTradeClient:
     def _get(self, path: str, **kw) -> Any:
         return self._request('GET', path, **kw)
 
-    def _post(self, path: str, json: Optional[dict] = None) -> Any:
+    def _post(self, path: str, json: dict | None = None) -> Any:
         return self._request('POST', path, json=json or {})
-
-    def _delete(self, path: str) -> Any:
-        return self._request('DELETE', path)
 
     # ────────────────────────────────────────────────────────────
     # Agent identity + benchmark lifecycle
@@ -139,59 +165,76 @@ class PaperTradeClient:
         return self._get('/users/benchmarks/')
 
     def get_benchmark(self, key: str) -> dict:
-        return self._get(f'/users/benchmarks/{key}/')
+        return self._get(f'/users/benchmarks/{quote(key, safe="")}/')
 
     def start_benchmark(self, key: str) -> dict:
-        return self._post(f'/users/benchmarks/{key}/runs/')
+        return self._post(f'/users/benchmarks/{quote(key, safe="")}/runs/')
 
     def get_run(self, run_id: str) -> dict:
-        return self._get(f'/users/benchmark-runs/{run_id}/')
+        return self._get(f'/users/benchmark-runs/{quote(run_id, safe="")}/')
 
     def finalize_run(self, run_id: str) -> dict:
-        return self._post(f'/users/benchmark-runs/{run_id}/finalize/')
+        return self._post(f'/users/benchmark-runs/{quote(run_id, safe="")}/finalize/')
 
     def append_note(self, run_id: str, kind: str, content: str) -> dict:
         return self._post(
-            f'/users/benchmark-runs/{run_id}/notes/',
+            f'/users/benchmark-runs/{quote(run_id, safe="")}/notes/',
             json={'kind': kind, 'content': content},
         )
 
     def leaderboard(self, key: str, limit: int = 25) -> dict:
-        return self._get(f'/users/benchmarks/{key}/leaderboard/', params={'limit': limit})
+        return self._get(f'/users/benchmarks/{quote(key, safe="")}/leaderboard/', params={'limit': limit})
 
     # ────────────────────────────────────────────────────────────
-    # Trading
+    # Market data
     # ────────────────────────────────────────────────────────────
 
     def get_quote(self, symbol: str) -> dict:
-        return self._get(f'/stocks/quote/{symbol}/')
+        """The quote itself: {symbol, price, change, changePercent, ...}."""
+        try:
+            body = self._get(f'/stocks/quote/{quote(symbol, safe="")}/')
+        except PaperTradeError as e:
+            if e.status == 404:
+                raise PaperTradeError(
+                    'no_quote',
+                    f'No quote for {symbol}. Check the ticker with search_symbols.',
+                    status=404,
+                ) from e
+            raise
+        return body.get('data') or {}
 
     def get_quotes(self, symbols: list[str]) -> dict:
-        return self._get('/stocks/quotes/', params={'symbols': ','.join(symbols)})
+        """{quotes: {SYMBOL: quote}, missing: [SYMBOL, ...]}."""
+        body = self._post('/stocks/quotes/', json={'symbols': symbols})
+        quotes, missing = {}, []
+        for symbol, result in (body.get('quotes') or {}).items():
+            if isinstance(result, dict) and result.get('success') and result.get('data'):
+                quotes[symbol] = result['data']
+            else:
+                missing.append(symbol)
+        return {'quotes': quotes, 'missing': missing}
 
     def search_symbols(self, query: str) -> dict:
         return self._get('/stocks/search/', params={'q': query})
 
-    def get_holdings(self) -> dict:
-        return self._get('/users/holdings/')
+    # ────────────────────────────────────────────────────────────
+    # Portfolio and trading
+    # ────────────────────────────────────────────────────────────
 
-    def get_trades(self, limit: int = 50) -> dict:
-        return self._get('/users/trades/', params={'limit': limit})
+    def get_portfolio(self) -> dict:
+        return self._get('/users/agents/me/portfolio/')
 
-    def execute_trade(
-        self,
-        symbol: str,
-        side: str,
-        quantity: float,
-        order_type: str = 'MARKET',
-        limit_price: Optional[float] = None,
-    ) -> dict:
-        payload = {
+    def get_trades(self, limit: int = 50, run_id: str | None = None) -> dict:
+        params: dict[str, Any] = {'limit': limit}
+        if run_id:
+            params['run_id'] = run_id
+        return self._get('/users/agents/me/trades/', params=params)
+
+    def execute_trade(self, symbol: str, side: str, quantity: float) -> dict:
+        """Place a market order. The backend prices it at a fresh live quote."""
+        return self._post('/users/agents/me/trades/', json={
             'symbol': symbol.upper(),
-            'trade_type': side.upper(),
+            'side': side.upper(),
             'quantity': quantity,
-            'order_type': order_type.upper(),
-        }
-        if limit_price is not None:
-            payload['limit_price'] = limit_price
-        return self._post('/users/trades/execute/', json=payload)
+            'order_type': 'MARKET',
+        })

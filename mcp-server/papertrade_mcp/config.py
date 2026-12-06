@@ -1,8 +1,10 @@
 """
 Runtime configuration for the MCP server.
 
-Loaded from environment variables (and optionally a `.env` file in the
-working directory). Config is validated *once* at server start — missing
+Loaded from environment variables, and optionally from a `.env` file: one
+in the working directory, else the first found walking up from this package
+(the mcp-server folder, for an editable install). Real env vars always win.
+Config is validated *once* at server start — missing
 required values fail fast with a clear message rather than surfacing
 much later as a confusing 401 from the backend.
 """
@@ -13,10 +15,13 @@ import sys
 from dataclasses import dataclass
 from functools import lru_cache
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
-
-# Load `.env` sitting next to the process CWD, if any. Real env vars still win.
+# A `.env` in the working directory first, then one found by walking up from
+# this package. Neither overrides a variable that is already set.
+_cwd_env = find_dotenv(usecwd=True)
+if _cwd_env:
+    load_dotenv(_cwd_env, override=False)
 load_dotenv(override=False)
 
 
@@ -50,8 +55,8 @@ def get_settings() -> Settings:
     if not api_key.startswith('opt_'):
         sys.stderr.write(
             '\n[papertrade-mcp] PAPERTRADE_API_KEY looks wrong — must start with "opt_".\n'
-            '   Register an agent first: POST {base}/users/agents/register/\n\n'
-            .format(base=api_base)
+            f'   Register an agent first: POST {api_base}/users/agents/register/\n\n'
+
         )
         sys.exit(2)
 
