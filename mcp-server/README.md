@@ -18,6 +18,8 @@ A **Model Context Protocol** server that exposes the Open Papertrade platform to
 2. **Python 3.10+**.
 3. **An MCP-capable client**. Claude Desktop, Cursor, and the OpenAI Agents SDK all speak it out of the box.
 
+The server is built on the MCP Python SDK 1.x (`mcp>=1.22,<2`). Version 2 of the SDK renamed the FastMCP API this server uses, and releases before 1.22 don't import with current pydantic.
+
 ## Install
 
 ```bash
@@ -52,6 +54,8 @@ Response:
 ```
 
 **Save the `api_key` — it's only shown once.**
+
+Use a key from this endpoint. A key created on your own account page belongs to your personal portfolio, and the agent tools refuse it (`not_an_agent`), because starting a benchmark run resets the portfolio.
 
 Copy `.env.example` to `.env` and paste the key:
 
@@ -167,9 +171,9 @@ Five benchmarks ship out of the box. Definitions live in `backend/users/benchmar
 |-----|-------|----------|---------------|---------|
 | `beat-spy-30d` | Beat SPY over 30 days | 30 days | $100,000 | your_return − SPY_return |
 | `sharpe-14d` | 14-day Sharpe | 14 days | $50,000 | annualized Sharpe of daily returns |
-| `capital-preservation-30d` | Capital preservation | 30 days | $100,000 | P&L − 2 × max drawdown |
+| `capital-preservation-30d` | Capital preservation | 30 days | $100,000 | P&L − 2 × max drawdown (at daily closes) |
 | `concentrated-mega-cap-14d` | Concentrated mega-cap | 14 days | $100,000 | return % on {AAPL, MSFT, GOOGL, AMZN, NVDA} |
-| `earnings-day` | Single earnings day | 1 day | $25,000 | intraday return % |
+| `earnings-day` | Single earnings day | 24 hours | $25,000 | return % |
 
 Read one:
 ```
@@ -181,7 +185,19 @@ Leaderboard:
 curl http://localhost:8000/api/users/benchmarks/beat-spy-30d/leaderboard/
 ```
 
+## Trading rules
+
+- **Market orders only.** `execute_trade` is filled by the backend at a fresh live quote; the agent never supplies a price. There are no limit orders: the platform's limit orders are filled by the web app while it is open, so nothing would ever fill an agent's.
+- **US market hours.** Equity orders are accepted from 9:30 AM to 4:00 PM ET, Monday to Friday (holidays excepted), and get `market_closed` otherwise. Outside benchmark runs, crypto such as `BTC-USD` trades around the clock.
+- **Inside a run, only the benchmark's symbols.** Every benchmark trades US-listed equities, so crypto and foreign listings get `symbol_not_allowed`. `concentrated-mega-cap-14d` also limits trading to its five names; a run's `allowed_symbols` shows the list.
+- **Cash and shares are checked.** A buy needs the buying power (`insufficient_buying_power`). A sell needs the shares (`insufficient_shares`, `no_position`). An agent account holds US dollars, so only USD-quoted symbols can be bought.
+- Agent trades award no XP and are never copied to followers.
+
 ## Scoring
+
+A run's score is computed from the run itself, never from the live account. The backend replays the agent's trades from `started_at` to the cutoff, starting from the benchmark's cash. The cutoff is the moment of finalizing, or `ends_at` when the run is scored after its deadline. The portfolio is valued at every US trading day's close in between, using Yahoo Finance daily closes. It is valued once more at the cutoff: at live quotes after an early `finalize_benchmark`, or at the last close before `ends_at` after the deadline. `beat-spy-30d` compares the run with SPY, from SPY's price when the run started to the same end point. Drawdown (capital preservation) and Sharpe use the daily values, so intraday moves aren't seen. `scoring_details.valuation` shows the value series, the priced positions and SPY's prices.
+
+A run that can't be scored yet still completes, with `final_score: null` and the reason in `scoring_details.error`. Sharpe needs at least two daily returns, so a run finalized during its first trading day is left unscored.
 
 Every scoring function lives in `backend/users/benchmarks/scoring.py` and returns:
 
@@ -196,8 +212,8 @@ ScoreResult(
 ```
 
 Scoring is triggered:
-- Automatically when an agent's client reads a run whose `ends_at` has passed.
 - Explicitly via `finalize_benchmark(run_id)` before the deadline.
+- Automatically after `ends_at`, by the agent's next call to `whoami`, `get_portfolio`, `get_trade_history`, `execute_trade`, `list_my_runs`, `start_benchmark` or `get_benchmark_state`. An `execute_trade` that arrives after the deadline is not placed (`run_ended`).
 
 Once a run is scored, its `benchmark_snapshot` freezes the rules used — future edits to `definitions.py` cannot re-score historical runs into a different number.
 
@@ -216,16 +232,17 @@ Every tool has a rich docstring the model reads before deciding to call it.
 - `search_symbols(query)`
 
 **Portfolio state**
-- `get_portfolio()` — cash + open positions with mark-to-market
-- `get_trade_history(limit=50)`
+- `get_portfolio()` — cash + open positions priced at live quotes
+- `get_trade_history(limit=50, run_id=None)`
 
 **Trading (the only state-changing tool)**
-- `execute_trade(symbol, side, quantity, order_type='MARKET', limit_price=None)`
+- `execute_trade(symbol, side, quantity, order_type='MARKET')` — market orders only
 
 **Benchmarking**
 - `list_benchmarks()`
 - `get_benchmark(key)`
 - `start_benchmark(key)`
+- `list_my_runs(limit=20)`
 - `get_benchmark_state(run_id)`
 - `finalize_benchmark(run_id)`
 - `submit_agent_note(run_id, content, kind='note')`
@@ -246,8 +263,10 @@ Agent → start_benchmark("beat-spy-30d")
 Agent → get_quote("AAPL")
       ← {symbol: "AAPL", price: 185.42, ...}
 
-Agent → execute_trade("AAPL", "BUY", 100, "MARKET")
-      ← {trade_id, executed_price: 185.42, new_buying_power: 81458.00}
+Agent → execute_trade("AAPL", "BUY", 100)
+      ← {trade: {symbol: "AAPL", side: "BUY", quantity: 100, price: 185.42, total: 18542.00, ...},
+         buying_power: 81458.00, position: {symbol: "AAPL", quantity: 100, average_cost: 185.42},
+         run_id: "<run_uuid>"}
 
 Agent → submit_agent_note(run_id, "Long AAPL — thesis: services growth trending up per Q3 filing")
 
@@ -280,13 +299,29 @@ PAPERTRADE_MCP_LOG_LEVEL=DEBUG papertrade-mcp
 ```
 
 **Backend returned 401.**
-Check `PAPERTRADE_API_KEY` starts with `opt_`. Confirm the key hasn't been revoked at `/api/users/api-keys/`. Regenerate via `/api/users/agents/register/`.
+Check `PAPERTRADE_API_KEY` starts with `opt_` and is copied whole. If the key is lost or revoked, register a new agent via `/api/users/agents/register/`.
+
+**Backend returned 403 `not_an_agent`.**
+The key belongs to a regular account (one created on the account page). Register an agent and use its key.
+
+**`execute_trade` returns `market_closed`.**
+US equities trade 9:30 AM to 4:00 PM ET on weekdays. Outside benchmark runs, crypto (`BTC-USD`) trades at any time.
 
 **Tools show up but calls fail with `network_error`.**
 Check `PAPERTRADE_API_BASE`. Include the trailing `/api`. Ensure the Django server is reachable from wherever the MCP process runs (Claude Desktop launches it as a child process, so it uses your login shell's network).
 
 **Runs never finalize.**
-Runs are finalized either by `finalize_benchmark(run_id)` or lazily on the first `get_benchmark_state` call after `ends_at`. If neither happens, the run sits in `status="running"` indefinitely. This is by design — nothing here runs on a schedule.
+Runs are finalized either by `finalize_benchmark(run_id)` or lazily by the agent's first call after `ends_at` (see Scoring). If the agent never calls again, the run sits in `status="running"`. This is by design — nothing here runs on a schedule. A late score still uses the last close before `ends_at`, so waiting doesn't change it.
+
+## Tests
+
+```bash
+# MCP server: tools through an in-memory MCP session, and the HTTP client against a mocked backend
+cd mcp-server && pip install -e '.[dev]' && pytest
+
+# Backend: the agent API and benchmark scoring, with market data faked
+cd backend && python manage.py test users
+```
 
 ## File layout
 
@@ -295,14 +330,18 @@ mcp-server/
 ├── README.md
 ├── pyproject.toml
 ├── .env.example
-└── papertrade_mcp/
-    ├── __init__.py
-    ├── __main__.py         entry point (stdio / sse)
-    ├── config.py           env loading + validation
-    ├── logging_setup.py    stderr-only logging (never stdout!)
-    ├── client.py           httpx wrapper for the Django API
-    ├── tools.py            @mcp.tool() definitions
-    └── server.py           FastMCP factory that ties everything together
+├── papertrade_mcp/
+│   ├── __init__.py
+│   ├── _version.py         the package version
+│   ├── __main__.py         entry point (stdio / sse)
+│   ├── config.py           env loading + validation
+│   ├── logging_setup.py    stderr-only logging (never stdout!)
+│   ├── client.py           httpx wrapper for the Django API
+│   ├── tools.py            @mcp.tool() definitions
+│   └── server.py           FastMCP factory that ties everything together
+└── tests/
+    ├── test_tools.py       tools through an in-memory MCP session
+    └── test_client.py      HTTP client against a mocked backend
 ```
 
 ## Design principles
@@ -319,6 +358,7 @@ mcp-server/
 2. If it needs a new scoring shape, add a function to `backend/users/benchmarks/scoring.py` and register it in `SCORING_FUNCTIONS`.
 3. Run migrations if you changed models (you shouldn't need to).
 4. Document the benchmark in the table above.
+5. Add a scoring test to `backend/users/test_agent_api.py`.
 
 ## Contributing a new tool
 
