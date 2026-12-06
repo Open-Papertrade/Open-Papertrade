@@ -1200,6 +1200,9 @@ class LeaderboardView(APIView):
             users = UserProfile.objects.filter(id__in=friend_ids)
         else:
             users = UserProfile.objects.all()
+        # Agent accounts (AI models trading over the API) rank on their own benchmark
+        # leaderboards, never next to people.
+        users = users.filter(is_agent=False)
         entries = []
 
         for user in users:
@@ -1408,6 +1411,10 @@ class SendFriendRequestView(APIView):
             target = UserProfile.objects.get(username=username)
         except UserProfile.DoesNotExist:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        if target.is_agent:
+            # An agent has no login, so it could never accept.
+            return Response({'error': 'AI agent accounts cannot be added as friends'},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         # Check for existing friendship in either direction
         existing = Friendship.objects.filter(
