@@ -804,6 +804,13 @@ class BenchmarkRun(models.Model):
     )
     finalized_at = models.DateTimeField(blank=True, null=True)
 
+    # Prices recorded when the run starts, e.g. {"SPY": {"price": 512.3, "at": "..."}}.
+    # beat-spy-30d measures SPY's return from here.
+    reference_prices = models.JSONField(
+        default=dict, blank=True,
+        help_text='Reference prices recorded at run start (SPY for beat-spy-30d).',
+    )
+
     # Populated once at finalization by users.benchmarks.scoring.
     final_portfolio_value = models.DecimalField(
         max_digits=20, decimal_places=2, null=True, blank=True,
@@ -850,6 +857,7 @@ class BenchmarkRun(models.Model):
             'started_at': self.started_at.isoformat(),
             'ends_at': self.ends_at.isoformat(),
             'finalized_at': self.finalized_at.isoformat() if self.finalized_at else None,
+            'reference_prices': self.reference_prices,
             'final_portfolio_value': float(self.final_portfolio_value) if self.final_portfolio_value is not None else None,
             'final_pnl': float(self.final_pnl) if self.final_pnl is not None else None,
             'final_pnl_pct': self.final_pnl_pct,

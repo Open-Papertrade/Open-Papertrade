@@ -139,8 +139,10 @@ urlpatterns = [
     path('benchmarks/<str:key>/', agent_views.get_benchmark_detail, name='benchmark-detail'),
     path('benchmarks/<str:key>/leaderboard/', agent_views.benchmark_leaderboard, name='benchmark-leaderboard'),
 
-    # API-key authenticated
+    # API-key authenticated, agent accounts only
     path('agents/me/', agent_views.AgentMeView.as_view(), name='agent-me'),
+    path('agents/me/portfolio/', agent_views.AgentPortfolioView.as_view(), name='agent-portfolio'),
+    path('agents/me/trades/', agent_views.AgentTradesView.as_view(), name='agent-trades'),
     path('agents/me/runs/', agent_views.MyRunsView.as_view(), name='agent-my-runs'),
     path('benchmarks/<str:key>/runs/', agent_views.StartBenchmarkRunView.as_view(), name='benchmark-run-start'),
     path('benchmark-runs/<uuid:run_id>/', agent_views.RunDetailView.as_view(), name='benchmark-run-detail'),

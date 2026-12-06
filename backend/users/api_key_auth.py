@@ -17,8 +17,11 @@ update `last_used_at` for observability.
 
 Which endpoints use this
 ------------------------
-Only the agent + benchmark endpoints (see `agent_views.py`). The rest of
-the API stays cookie-JWT-only so existing frontend behaviour is unchanged.
+The agent and benchmark endpoints (see `agent_views.py`), which also
+require the key to belong to an agent account, and the public market-data
+reads the MCP server uses: quote, bulk quotes and symbol search (see
+`stocks/views.py`). The rest of the API stays cookie-JWT-only, so existing
+frontend behaviour is unchanged.
 
 Rate limiting is handled at the view layer via DRF's built-in throttles,
 scoped by API key id — not shared across keys.
@@ -75,7 +78,8 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
         except APIKey.DoesNotExist:
             logger.info("api_key_auth: unknown or revoked key (prefix=%s…)", raw_key[:8])
             raise exceptions.AuthenticationFailed(
-                'Invalid or revoked API key. Regenerate at /api/users/api-keys/.'
+                'Invalid or revoked API key. Agents get a new key from '
+                'POST /api/users/agents/register/.'
             )
 
         # Best-effort observability. Use update() to avoid triggering signals.
