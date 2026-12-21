@@ -101,8 +101,8 @@ function StrategyBuilderPage() {
       setStrategyId(result.id);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-    } catch (e: any) {
-      setError(e.message || "Failed to save strategy");
+    } catch (e) {
+      setError((e instanceof Error && e.message) || "Failed to save strategy");
     }
     setSaving(false);
   }, [name, description, config, strategyId]);
@@ -146,8 +146,8 @@ function StrategyBuilderPage() {
       });
 
       router.push(`/backtesting/results/${bt.id}`);
-    } catch (e: any) {
-      setError(e.message || "Backtest failed");
+    } catch (e) {
+      setError((e instanceof Error && e.message) || "Backtest failed");
     }
     setRunning(false);
   };

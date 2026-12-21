@@ -181,10 +181,16 @@ export default function StockNews({ symbol }: { symbol: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  // A new symbol starts a new request: reset the request state while rendering, not in the effect.
+  const [prevSymbol, setPrevSymbol] = useState(symbol);
+  if (symbol !== prevSymbol) {
+    setPrevSymbol(symbol);
     setLoading(true);
     setError(false);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
 
     stockAPI
       .getNews(symbol)

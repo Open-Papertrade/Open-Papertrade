@@ -17,6 +17,20 @@ interface Props {
   initialCapital: number;
 }
 
+interface StatItem {
+  label: string;
+  value: string;
+  pct?: string;
+  positive?: boolean;
+  signed?: boolean;
+}
+
+interface StatSection {
+  title: string;
+  icon: React.ReactNode;
+  items: StatItem[];
+}
+
 function fmt(val: number, decimals = 2): string {
   return val.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
@@ -34,7 +48,7 @@ function fmtDollar(val: number): string {
 export default function StatisticsPanel({ stats, initialCapital }: Props) {
   // `signed` marks the returns and P/L figures: only those carry the up/down colours.
   // Ratios, counts and rates stay in ink whatever `positive` says.
-  const sections = [
+  const sections: StatSection[] = [
     {
       title: "Returns",
       icon: <TrendingUp size={14} aria-hidden="true" />,
@@ -122,7 +136,7 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
                 <span
                   className={`text-sm tabular-nums font-medium text-right ${
                     // Up/down only on signed figures; unsigned values (drawdown included) stay ink.
-                    item.positive === undefined || !(item as any).signed
+                    item.positive === undefined || !item.signed
                       ? "text-ink"
                       : item.positive
                       ? "text-up"
@@ -132,7 +146,7 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
                   {item.value}
                   {"pct" in item && (
                     <span className="ml-1 text-xs opacity-75">
-                      {(item as any).pct}
+                      {item.pct}
                     </span>
                   )}
                 </span>

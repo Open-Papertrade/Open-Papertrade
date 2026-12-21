@@ -3,7 +3,7 @@
 import { Pause, Play, Square, Settings, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-interface RelData {
+export interface RelData {
   id: string;
   leader: { username: string; name: string; avatarUrl: string | null };
   status: string;

@@ -1,6 +1,6 @@
 "use client";
 
-interface ScoreData {
+export interface ScoreData {
   riskManagement: { score: number; reasons: string[] };
   timing: { score: number; reasons: string[] };
   discipline: { score: number; reasons: string[] };
@@ -15,7 +15,7 @@ interface Props {
 }
 
 // One shape, one colour: the user's scores in the accent, the grid in rule, labels in muted.
-const LABELS = [
+const LABELS: { key: keyof ScoreData; label: string }[] = [
   { key: "riskManagement", label: "Risk Mgmt" },
   { key: "timing", label: "Timing" },
   { key: "discipline", label: "Discipline" },
@@ -39,7 +39,7 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
 
   // Score polygon
   const points = LABELS.map((l, i) => {
-    const val = (scores as any)[l.key]?.score ?? 0;
+    const val = scores[l.key]?.score ?? 0;
     return getPoint(i, val);
   });
   const polygonPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ") + "Z";
@@ -47,7 +47,7 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
   // Grid rings
   const rings = [20, 40, 60, 80, 100];
 
-  const summary = LABELS.map((l) => `${l.label} ${(scores as any)[l.key]?.score ?? 0}`).join(", ");
+  const summary = LABELS.map((l) => `${l.label} ${scores[l.key]?.score ?? 0}`).join(", ");
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -113,7 +113,7 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
         {/* Labels */}
         {LABELS.map((l, i) => {
           const p = getPoint(i, 120);
-          const val = (scores as any)[l.key]?.score ?? 0;
+          const val = scores[l.key]?.score ?? 0;
           return (
             <g key={i}>
               <text
@@ -162,7 +162,7 @@ export default function ScoreRadar({ scores, overall, grade }: Props) {
       {/* Score breakdown */}
       <div className="w-full flex flex-col gap-3">
         {LABELS.map((l) => {
-          const data = (scores as any)[l.key];
+          const data = scores[l.key];
           const val = data?.score ?? 0;
           return (
             <div key={l.key} className="flex flex-col gap-1">

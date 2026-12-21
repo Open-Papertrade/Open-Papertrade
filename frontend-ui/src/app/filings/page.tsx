@@ -25,11 +25,27 @@ interface AskResponse {
   confidence: string;
   citations: Citation[];
   usage?: { provider: string; model: string; input_tokens: number; output_tokens: number };
+  // Agent mode only: the agent's messages in order. The steps worth showing are its tool calls.
   trace?: {
-    subquestions: { question: string; tickers: string[]; reason: string }[];
-    sub_results: any[];
-    usage: { provider: string; model: string; input_tokens: number; output_tokens: number };
-  };
+    type: string;
+    content: string;
+    tool_calls?: { name: string | null; args: Record<string, unknown> | null }[];
+    tool_name?: string | null;
+  }[];
+}
+
+/** The tool calls the agent made, in order, each as a short readable line. */
+function agentSteps(trace: AskResponse["trace"]): { name: string; detail: string }[] {
+  if (!Array.isArray(trace)) return [];
+  return trace.flatMap((message) =>
+    (message.tool_calls ?? []).map((call) => ({
+      name: (call.name || "tool").replace(/_/g, " "),
+      detail: Object.entries(call.args ?? {})
+        .filter(([, value]) => value !== null && value !== undefined && value !== "")
+        .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+        .join(", "),
+    })),
+  );
 }
 
 interface FilingRow {
@@ -131,8 +147,8 @@ export default function FilingsPage() {
         throw new Error(data.error || "Failed to delete filing");
       }
       await loadFilings();
-    } catch (e: any) {
-      alert(e.message);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to delete filing");
     }
     setDeletingId(null);
   };
@@ -161,8 +177,8 @@ export default function FilingsPage() {
       setIngestUrl("");
       loadJobs();
       loadFilings();
-    } catch (e: any) {
-      setIngestError(e.message);
+    } catch (e) {
+      setIngestError(e instanceof Error ? e.message : "Failed to enqueue ingestion");
     }
     setIngestSubmitting(false);
   };
@@ -187,8 +203,8 @@ export default function FilingsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Request failed");
       setResult(data);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed");
     }
     setLoading(false);
   };
@@ -432,21 +448,20 @@ export default function FilingsPage() {
                   {renderAnswerWithCitations(result.answer, result.citations)}
                 </div>
 
-                {result.trace && (
+                {agentSteps(result.trace).length > 0 && (
                   <details className="text-xs text-muted">
                     <summary className="cursor-pointer w-fit font-medium text-ink-2 hover:text-ink rounded-sm">
-                      Agent plan ({result.trace.subquestions.length} sub-questions)
+                      How the agent worked ({agentSteps(result.trace).length}{" "}
+                      {agentSteps(result.trace).length === 1 ? "step" : "steps"})
                     </summary>
-                    <ul className="mt-2 max-w-[70ch] space-y-1 list-disc list-inside">
-                      {result.trace.subquestions.map((s, i) => (
+                    <ol className="mt-2 max-w-[70ch] space-y-1 list-decimal list-inside">
+                      {agentSteps(result.trace).map((step, i) => (
                         <li key={i}>
-                          <span className="text-ink">{s.question}</span>
-                          {s.tickers.length > 0 && (
-                            <span className="ml-1 text-muted">[{s.tickers.join(", ")}]</span>
-                          )}
+                          <span className="text-ink">{step.name}</span>
+                          {step.detail && <span className="ml-1 text-muted">{step.detail}</span>}
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   </details>
                 )}
 

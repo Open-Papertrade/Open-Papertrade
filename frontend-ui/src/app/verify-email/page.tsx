@@ -10,27 +10,28 @@ function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { verifyEmail } = useAuth();
-  const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [verifyStatus, setVerifyStatus] = useState<"loading" | "success" | "error">("loading");
+  const [verifyError, setVerifyError] = useState("");
+
+  // A missing token needs no request, so its error is derived here rather than set by the effect.
+  const hasToken = Boolean(searchParams.get("token"));
+  const status = hasToken ? verifyStatus : "error";
+  const errorMessage = hasToken ? verifyError : "No verification token found. Please check your email link.";
 
   useEffect(() => {
     const token = searchParams.get("token");
 
-    if (!token) {
-      setStatus("error");
-      setErrorMessage("No verification token found. Please check your email link.");
-      return;
-    }
+    if (!token) return;
 
     verifyEmail(token)
       .then(() => {
-        setStatus("success");
+        setVerifyStatus("success");
         // Redirect to dashboard after a short delay
         setTimeout(() => router.push("/"), 2000);
       })
       .catch((err) => {
-        setStatus("error");
-        setErrorMessage(err instanceof Error ? err.message : "Verification failed");
+        setVerifyStatus("error");
+        setVerifyError(err instanceof Error ? err.message : "Verification failed");
       });
   }, [searchParams, verifyEmail, router]);
 
