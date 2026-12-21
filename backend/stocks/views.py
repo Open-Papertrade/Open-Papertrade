@@ -213,9 +213,10 @@ class PopularStocksView(APIView):
         "META", "TSLA", "NFLX", "AMD", "INTC"
     ]
 
+    # The NSE listings by name: a bare "INFY" is the US-listed ADR, priced in dollars.
     INDIAN_SYMBOLS = [
-        "RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK",
-        "HINDUNILVR", "SBIN", "BHARTIARTL", "ITC", "KOTAKBANK"
+        "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS",
+        "HINDUNILVR.NS", "SBIN.NS", "BHARTIARTL.NS", "ITC.NS", "KOTAKBANK.NS"
     ]
 
     def get(self, request):
@@ -308,9 +309,10 @@ class IndianStocksView(APIView):
     """
 
     # Popular NSE stocks (NIFTY 50 components)
+    # The NSE listings by name: a bare "INFY" is the US-listed ADR, priced in dollars.
     INDIAN_SYMBOLS = [
-        "RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK",
-        "HINDUNILVR", "SBIN", "BHARTIARTL", "ITC", "KOTAKBANK"
+        "RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "ICICIBANK.NS",
+        "HINDUNILVR.NS", "SBIN.NS", "BHARTIARTL.NS", "ITC.NS", "KOTAKBANK.NS"
     ]
 
     def get(self, request):
@@ -422,37 +424,27 @@ class MarketIndicesView(APIView):
 
 class MarketStatusView(APIView):
     """
-    Get real-time market open/closed status (holiday-aware).
+    Market open/closed status, holiday- and early-close-aware.
 
     GET /api/stocks/market-status/?exchange=US
-    Falls back to schedule-based check when Finnhub is unavailable.
+    Uses the same rules as trading (users.market_hours.market_status): the
+    exchange calendar, then Finnhub, then a weekday schedule.
     """
 
     def get(self, request):
+        from users.market_hours import market_status
+
         exchange = request.query_params.get('exchange', '').upper() or 'US'
-
-        service = get_stock_service()
-        finnhub_data = service.get_market_status(exchange)
-
-        if finnhub_data is not None:
-            return Response({
-                'exchange': exchange,
-                'isOpen': finnhub_data.get('isOpen', False),
-                'holiday': finnhub_data.get('holiday'),
-                'session': finnhub_data.get('session', ''),
-                'source': 'finnhub',
-            })
-
-        # Fallback to schedule-based check
-        from users.market_hours import _is_market_open_schedule
-        schedule_result = _is_market_open_schedule(exchange)
-
+        if exchange not in ('US', 'IN'):
+            exchange = 'US'
+        result = market_status(exchange)
         return Response({
             'exchange': exchange,
-            'isOpen': schedule_result['is_open'],
-            'holiday': None,
-            'session': 'open' if schedule_result['is_open'] else 'closed',
-            'source': 'schedule',
+            'isOpen': result['is_open'],
+            'holiday': result.get('holiday'),
+            'session': 'open' if result['is_open'] else 'closed',
+            'reason': result['reason'],
+            'source': result['source'],
         })
 
 

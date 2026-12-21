@@ -10,7 +10,7 @@ Supports name-based search (e.g., "Apple" -> AAPL).
 
 import logging
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import requests
 
 import yfinance as yf
@@ -32,6 +32,19 @@ INDEX_SYMBOLS = {
     "NASDAQ": "^IXIC",
     "VIX": "^VIX",
 }
+
+# Yahoo's index tickers start with a caret, and the app shows symbols without
+# it. So a search for the Sensex hands the app "BSESN", and asking for "BSESN"
+# has to find "^BSESN" again.
+for _ticker in ("^NSEI", "^BSESN", "^NSEBANK", "^CNXIT", "^GSPC", "^IXIC", "^NDX", "^RUT",
+                "^FTSE", "^N225", "^HSI", "^GDAXI", "^FCHI", "^STOXX50E"):
+    INDEX_SYMBOLS.setdefault(_ticker[1:], _ticker)
+
+
+def is_index_symbol(symbol: str) -> bool:
+    """True for a market index (the Sensex, the S&P 500): something to watch, not to trade."""
+    symbol = (symbol or '').upper().strip()
+    return symbol.startswith('^') or INDEX_SYMBOLS.get(symbol, '').startswith('^')
 
 
 class YahooFinanceProvider(BaseStockProvider):
@@ -69,6 +82,8 @@ class YahooFinanceProvider(BaseStockProvider):
     def __init__(self):
         # Cache for symbol -> working yahoo symbol mapping
         self._symbol_cache: dict[str, str] = {}
+        # Yahoo symbol -> company name, from the quotes seen so far (used to find news)
+        self._names: dict[str, str] = {}
 
     def _get_display_symbol(self, yahoo_symbol: str) -> str:
         """
@@ -103,6 +118,8 @@ class YahooFinanceProvider(BaseStockProvider):
             info = ticker.info
             display_symbol = self._get_display_symbol(yahoo_symbol)
             currency = self._get_currency_for_symbol(yahoo_symbol)
+            asset_type = 'INDEX' if yahoo_symbol.startswith('^') else str(
+                (info or {}).get('quoteType') or 'EQUITY').upper()
 
             # Try to get currency from Yahoo response if available
             if info and info.get('currency'):
@@ -135,7 +152,8 @@ class YahooFinanceProvider(BaseStockProvider):
                         timestamp=datetime.now(),
                         name=display_symbol,
                         provider=self.name,
-                        currency=currency
+                        currency=currency,
+                        asset_type=asset_type,
                     )
                 return None
 
@@ -151,6 +169,8 @@ class YahooFinanceProvider(BaseStockProvider):
             if abs(change_percent) < 1 and abs(change_percent) > 0:
                 change_percent = change_percent * 100
 
+            if info.get('shortName') or info.get('longName'):
+                self._names[yahoo_symbol] = info.get('longName') or info.get('shortName')
             return StockQuote(
                 symbol=display_symbol,
                 price=float(price),
@@ -164,7 +184,8 @@ class YahooFinanceProvider(BaseStockProvider):
                 timestamp=datetime.now(),
                 name=info.get('shortName', info.get('longName', display_symbol)),
                 provider=self.name,
-                currency=currency
+                currency=currency,
+                asset_type=asset_type,
             )
 
         except Exception as e:
@@ -203,13 +224,12 @@ class YahooFinanceProvider(BaseStockProvider):
                 return quote
             return None
 
-        # Try different exchange suffixes
-        for suffix in self.EXCHANGE_SUFFIXES:
-            yahoo_symbol = f"{symbol}{suffix}"
+        # Try different exchange suffixes, then as an index ("NSEI" is "^NSEI")
+        for yahoo_symbol in [f"{symbol}{suffix}" for suffix in self.EXCHANGE_SUFFIXES] + [f"^{symbol}"]:
             logger.debug(f"Trying symbol: {yahoo_symbol}")
             quote = self._try_fetch_quote(yahoo_symbol)
             if quote:
-                # Cache the working suffix for future lookups
+                # Cache the working symbol for future lookups
                 self._symbol_cache[symbol] = yahoo_symbol
                 logger.debug(f"Found {symbol} as {yahoo_symbol}")
                 return quote
@@ -341,7 +361,7 @@ class YahooFinanceProvider(BaseStockProvider):
             return None
 
         # Use cached symbol if available
-        yahoo_symbol = self._symbol_cache.get(symbol.upper(), symbol.upper())
+        yahoo_symbol = self._yahoo_symbol(symbol)
 
         try:
             ticker = yf.Ticker(yahoo_symbol)
@@ -366,38 +386,107 @@ class YahooFinanceProvider(BaseStockProvider):
             logger.error(f"Yahoo Finance profile error for {symbol}: {e}")
             return None
 
-    def get_news(self, symbol: str) -> Optional[list[dict]]:
-        """Get recent news articles for a symbol from Yahoo Finance."""
+    def _yahoo_symbol(self, symbol: str) -> str:
+        """Yahoo's ticker for a symbol the app uses: the index it names, or the exchange it was found on."""
         symbol = symbol.upper().strip()
-        yahoo_symbol = self._symbol_cache.get(symbol, symbol)
-        if symbol in INDEX_SYMBOLS:
-            yahoo_symbol = INDEX_SYMBOLS[symbol]
+        return INDEX_SYMBOLS.get(symbol) or self._symbol_cache.get(symbol) or symbol
 
-        try:
-            ticker = yf.Ticker(yahoo_symbol)
-            news = ticker.news
-            if not news:
-                return []
+    NEWS_URL = "https://query2.finance.yahoo.com/v1/finance/search"
+    NEWS_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
-            articles = []
-            for item in news[:10]:
-                content = item.get('content', {})
-                thumbnail_url = ''
-                thumbnail = content.get('thumbnail')
-                if thumbnail and thumbnail.get('resolutions'):
-                    thumbnail_url = thumbnail['resolutions'][0].get('url', '')
+    @staticmethod
+    def _ticker_base(ticker: str) -> str:
+        """A ticker without its caret or exchange suffix: "RELIANCE.NS" and "RELIANCE.BO" are both "RELIANCE"."""
+        return str(ticker or '').upper().lstrip('^').split('.')[0]
 
-                articles.append({
-                    'title': content.get('title', ''),
-                    'url': content.get('canonicalUrl', {}).get('url', ''),
-                    'source': content.get('provider', {}).get('displayName', ''),
-                    'publishedAt': content.get('pubDate', ''),
-                    'thumbnail': thumbnail_url,
-                })
-            return articles
-        except Exception as e:
-            logger.error(f"Yahoo Finance news error for {symbol}: {e}")
-            return None
+    def _search_news(self, query: str, about: str = '') -> list[dict]:
+        """News from Yahoo's search endpoint. Raises when the request fails.
+
+        With `about` (a ticker base), only articles Yahoo tagged with that ticker
+        are kept: a search for "RELIANCE" also finds Reliance Steel.
+        """
+        response = requests.get(
+            self.NEWS_URL, headers=self.NEWS_HEADERS, timeout=10,
+            params={"q": query, "quotesCount": 0, "newsCount": 10, "listsCount": 0},
+        )
+        response.raise_for_status()
+        articles = []
+        for item in (response.json().get("news") or [])[:10]:
+            if about and about not in {self._ticker_base(t) for t in item.get("relatedTickers") or []}:
+                continue
+            published = item.get("providerPublishTime")
+            try:
+                published_at = datetime.fromtimestamp(int(published), tz=timezone.utc).isoformat()
+            except (TypeError, ValueError, OverflowError, OSError):
+                published_at = ''
+            resolutions = (item.get("thumbnail") or {}).get("resolutions") or [{}]
+            if not item.get("title") or not item.get("link"):
+                continue
+            articles.append({
+                'title': item["title"],
+                'url': item["link"],
+                'source': item.get("publisher", ''),
+                'publishedAt': published_at,
+                'thumbnail': resolutions[0].get("url", ''),
+            })
+        return articles
+
+    def _ticker_news(self, yahoo_symbol: str) -> list[dict]:
+        """News from the yfinance library. Raises when Yahoo refuses it."""
+        articles = []
+        for item in (yf.Ticker(yahoo_symbol).news or [])[:10]:
+            content = item.get('content', {})
+            thumbnail_url = ''
+            thumbnail = content.get('thumbnail')
+            if thumbnail and thumbnail.get('resolutions'):
+                thumbnail_url = thumbnail['resolutions'][0].get('url', '')
+
+            articles.append({
+                'title': content.get('title', ''),
+                'url': (content.get('canonicalUrl') or {}).get('url', ''),
+                'source': (content.get('provider') or {}).get('displayName', ''),
+                'publishedAt': content.get('pubDate', ''),
+                'thumbnail': thumbnail_url,
+            })
+        return articles
+
+    COMPANY_SUFFIXES = {'limited', 'ltd', 'ltd.', 'inc', 'inc.', 'corporation', 'corp', 'corp.', 'plc',
+                        'company', 'co', 'co.', 'sa', 's.a.', 'ag', 'nv', 'n.v.', 'holdings'}
+
+    def _company_query(self, yahoo_symbol: str) -> str:
+        """The company's name as a search query ("Infosys Limited" -> "Infosys"); '' when it isn't known."""
+        words = (self._names.get(yahoo_symbol) or '').replace(',', ' ').split()
+        while words and words[-1].lower() in self.COMPANY_SUFFIXES:
+            words.pop()
+        return ' '.join(words)
+
+    def get_news(self, symbol: str) -> Optional[list[dict]]:
+        """Recent news for a symbol. An empty list when there is none; None when every source failed.
+
+        Yahoo's search endpoint is asked by ticker first. It has little under
+        tickers outside the US ("INFY.NS"), so it's then asked by the ticker
+        without its exchange suffix and by the company's name, keeping only the
+        articles tagged with this ticker. The yfinance library is the fallback.
+        """
+        yahoo_symbol = self._yahoo_symbol(symbol)
+        base = self._ticker_base(yahoo_symbol)
+        sources = [lambda: self._search_news(yahoo_symbol)]
+        for query in dict.fromkeys([base, self._company_query(yahoo_symbol)]):
+            if query and query != yahoo_symbol:
+                sources.append(lambda query=query: self._search_news(query, about=base))
+        sources.append(lambda: self._ticker_news(yahoo_symbol))
+
+        answered = False
+        for source in sources:
+            try:
+                articles = source()
+            except Exception as e:
+                logger.warning(f"Yahoo Finance news error for {symbol}: {str(e)[:200]}")
+                continue
+            answered = True
+            if articles:
+                return articles
+        return [] if answered else None
 
     def is_available(self) -> bool:
         """Check if Yahoo Finance is available."""
@@ -429,9 +518,8 @@ class YahooFinanceProvider(BaseStockProvider):
         elif symbol in self._symbol_cache:
             yahoo_symbol = self._symbol_cache[symbol]
         elif "." not in symbol and not symbol.startswith("^") and "-" not in symbol:
-            # Try suffix resolution (same logic as get_quote)
-            for suffix in self.EXCHANGE_SUFFIXES:
-                candidate = f"{symbol}{suffix}"
+            # Try suffix resolution, then as an index (same logic as get_quote)
+            for candidate in [f"{symbol}{suffix}" for suffix in self.EXCHANGE_SUFFIXES] + [f"^{symbol}"]:
                 try:
                     ticker = yf.Ticker(candidate)
                     hist = ticker.history(period="5d", interval="1d")
