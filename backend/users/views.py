@@ -2,8 +2,11 @@
 User API views for paper trading app.
 """
 
+import uuid
+
 from django.shortcuts import get_object_or_404
 from django.db.models import Sum, Count, F
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from django.conf import settings as django_settings
@@ -11,7 +14,6 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser
 from rest_framework import status
-from decimal import Decimal
 
 from .models import (
     UserProfile, UserSettings, Achievement, UserAchievement,
@@ -20,9 +22,17 @@ from .models import (
 )
 from django.db.models import Q
 from .market_hours import is_market_open, is_symbol_valid_for_market
+from . import fx
+from .stats import compute_trader_stats, leaderboard_stats, trade_stats
+from .valuation import value_account
+from .trading import (
+    CENT, TradeRejected, after_person_fill, apply_fill, cached_quote, cannot_buy_reason,
+    change_account_currency, close_limit_order, live_quote, parse_price, parse_quantity, place_limit_order, to_decimal,
+    try_fill_limit_order,
+)
 from .storage import upload_avatar, delete_avatar
 from .achievement_service import check_achievements
-from .xp_service import award_trade_xp, award_achievement_xp, get_rank_info
+from .xp_service import get_rank_info
 from stocks.services import CurrencyExchangeService
 
 
@@ -202,12 +212,18 @@ class UserSettingsView(APIView):
             disp = data['display']
             if 'theme' in disp:
                 settings.theme = disp['theme']
-            if 'currency' in disp:
-                settings.currency = disp['currency']
             if 'market' in disp:
                 settings.market = disp['market']
 
         settings.save()
+        # A currency change converts the account's cash, so it goes through one function.
+        new_currency = (data.get('display') or {}).get('currency')
+        if new_currency:
+            try:
+                change_account_currency(user.pk, new_currency)
+            except ValueError as error:
+                return Response({'error': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+            settings.refresh_from_db()
         return Response(settings.to_dict())
 
 
@@ -217,36 +233,13 @@ class UserStatsView(APIView):
     def get(self, request):
         user = get_user(request)
 
-        # Calculate stats
-        trades = Trade.objects.filter(user=user)
-        holdings = Holding.objects.filter(user=user)
-
-        total_trades = trades.count()
-
-        # Calculate total invested (cost basis of current holdings)
-        total_invested = sum(
-            float(h.shares) * float(h.avg_cost) for h in holdings
-        )
-
-        # Win rate: compare each SELL's price against the avg_cost of the BUY trades for that symbol
-        sell_trades = trades.filter(trade_type='SELL')
-        winning_sells = 0
-        for sell in sell_trades:
-            # Find the average buy price for this symbol from buy trades before this sell
-            buy_trades_for_symbol = trades.filter(
-                trade_type='BUY',
-                symbol=sell.symbol,
-                executed_at__lte=sell.executed_at,
-            )
-            if buy_trades_for_symbol.exists():
-                total_buy_cost = sum(float(t.price) * float(t.shares) for t in buy_trades_for_symbol)
-                total_buy_shares = sum(float(t.shares) for t in buy_trades_for_symbol)
-                avg_buy_price = total_buy_cost / total_buy_shares if total_buy_shares > 0 else 0
-                if float(sell.price) > avg_buy_price:
-                    winning_sells += 1
-
-        total_sells = sell_trades.count()
-        win_rate = (winning_sells / total_sells * 100) if total_sells > 0 else 0
+        # Totals are in the account's currency: holdings in other currencies are converted.
+        valuation = value_account(user)
+        stats = trade_stats(Trade.objects.filter(user=user))
+        holdings = Holding.objects.filter(user=user, shares__gt=0)
+        total_trades = stats['totalTrades']
+        total_invested = float(valuation.cost_basis)
+        win_rate = stats['winRate']
 
         return Response({
             'totalTrades': total_trades,
@@ -299,31 +292,54 @@ class HoldingsView(APIView):
 
 
 class TradesView(APIView):
-    """Get user trade history."""
+    """Get user trade history, newest first. ?limit= (default 50, at most 1000) and ?offset=."""
+
+    MAX_LIMIT = 1000
 
     def get(self, request):
         user = get_user(request)
-        limit = int(request.query_params.get('limit', 50))
-        trades = Trade.objects.filter(user=user)[:limit]
+        try:
+            limit = int(request.query_params.get('limit', 50))
+            offset = int(request.query_params.get('offset', 0))
+        except (TypeError, ValueError):
+            return Response({'error': 'limit and offset must be whole numbers'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        limit = max(1, min(limit, self.MAX_LIMIT))
+        offset = max(0, offset)
+        trades = Trade.objects.filter(user=user)[offset:offset + limit]
         return Response([t.to_dict() for t in trades])
 
 
-class ExecuteTradeView(APIView):
-    """Execute a buy or sell trade."""
+def _rejection(rejected: TradeRejected) -> dict:
+    """The response body for an order that was refused. Amounts are in the account's currency."""
+    body = {'error': rejected.message, 'code': rejected.code}
+    for key in ('cost', 'buying_power', 'available'):
+        if key in rejected.extra:
+            body[{'buying_power': 'buyingPower'}.get(key, key)] = float(rejected.extra[key])
+    if 'currency' in rejected.extra:
+        body['currency'] = rejected.extra['currency']
+    return body
 
-    @transaction.atomic
+
+class ExecuteTradeView(APIView):
+    """Execute a market order at the server's live price.
+
+    The cost is taken from buying power in the account's currency: a stock
+    priced in another currency is converted at the current exchange rate.
+
+    Body: {"symbol", "type": "BUY" | "SELL", "shares", "name"?}. A "price" or
+    "currency" sent by the client is ignored: the fill uses a fresh quote.
+    """
+
     def post(self, request):
         user = get_user(request)
         data = request.data
 
-        symbol = data.get('symbol', '').upper()
-        name = data.get('name', symbol)
-        trade_type = data.get('type', '').upper()
-        shares = Decimal(str(data.get('shares', 0)))
-        price = Decimal(str(data.get('price', 0)))
-        currency = data.get('currency', 'USD')
+        symbol = str(data.get('symbol') or '').strip().upper()
+        trade_type = str(data.get('type') or '').strip().upper()
+        shares = parse_quantity(data.get('shares'))
 
-        if not symbol or trade_type not in ['BUY', 'SELL'] or shares <= 0 or price <= 0:
+        if not symbol or trade_type not in ['BUY', 'SELL'] or shares is None:
             return Response(
                 {'error': 'Invalid trade parameters'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -347,108 +363,28 @@ class ExecuteTradeView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-        total = shares * price
-
-        if trade_type == 'BUY':
-            # Check buying power
-            if total > user.buying_power:
-                return Response(
-                    {'error': 'Insufficient buying power'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            # Deduct from buying power
-            user.buying_power -= total
-            user.save()
-
-            # Update or create holding
-            holding, created = Holding.objects.get_or_create(
-                user=user,
-                symbol=symbol,
-                defaults={'name': name, 'shares': 0, 'avg_cost': 0, 'currency': currency}
+        quote = live_quote(symbol)
+        if quote is None:
+            return Response(
+                {'error': f'No live price for {symbol} right now. Try again in a moment.'},
+                status=status.HTTP_400_BAD_REQUEST
             )
+        if trade_type == 'BUY' and cannot_buy_reason(quote):
+            return Response({'error': cannot_buy_reason(quote)}, status=status.HTTP_400_BAD_REQUEST)
+        name = str(data.get('name') or quote.name)[:200]
 
-            if not created:
-                # Calculate new average cost
-                current_value = holding.shares * holding.avg_cost
-                new_value = current_value + total
-                new_shares = holding.shares + shares
-                holding.avg_cost = new_value / new_shares
-                holding.shares = new_shares
-            else:
-                holding.shares = shares
-                holding.avg_cost = price
-                holding.name = name
-
-            holding.save()
-
-        else:  # SELL
-            # Check if user has enough shares
-            try:
-                holding = Holding.objects.get(user=user, symbol=symbol)
-            except Holding.DoesNotExist:
-                return Response(
-                    {'error': f'No holdings for {symbol}'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            if shares > holding.shares:
-                return Response(
-                    {'error': 'Insufficient shares'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            # Add to buying power
-            user.buying_power += total
-            user.save()
-
-            # Update holding
-            holding.shares -= shares
-            if holding.shares == 0:
-                holding.delete()
-            else:
-                holding.save()
-
-        # Create trade record
-        trade = Trade.objects.create(
-            user=user,
-            symbol=symbol,
-            name=name,
-            trade_type=trade_type,
-            shares=shares,
-            price=price,
-            total=total,
-            currency=currency,
-        )
-
-        # Dispatch copy trades to followers
         try:
-            from .copy_trading_service import dispatch_copy_trades
-            dispatch_copy_trades(trade)
-        except Exception:
-            pass  # Don't let copy trading errors block the original trade
+            with transaction.atomic():
+                fill = apply_fill(user.pk, symbol, trade_type, shares, quote.price,
+                                  currency=quote.currency, name=name)
+                new_achievements = after_person_fill(fill.user, fill.trade)
+        except TradeRejected as rejected:
+            return Response(_rejection(rejected), status=status.HTTP_400_BAD_REQUEST)
 
-        # Check for newly unlocked achievements
-        new_achievements = check_achievements(user)
-
-        # Award XP
-        sell_price = float(price) if trade_type == 'SELL' else None
-        avg_buy_price = None
-        if trade_type == 'SELL':
-            # Get avg buy price from buy trades for this symbol
-            buy_trades = Trade.objects.filter(user=user, symbol=symbol, trade_type='BUY')
-            if buy_trades.exists():
-                total_cost = sum(float(t.price) * float(t.shares) for t in buy_trades)
-                total_shares = sum(float(t.shares) for t in buy_trades)
-                avg_buy_price = total_cost / total_shares if total_shares > 0 else 0
-        award_trade_xp(user, trade_type, sell_price=sell_price, avg_buy_price=avg_buy_price)
-        award_achievement_xp(user, new_achievements)
-
-        # Refresh user from DB to get updated XP
+        user = fill.user
         user.refresh_from_db()
-
         response_data = {
-            'trade': trade.to_dict(),
+            'trade': fill.trade.to_dict(),
             'buyingPower': float(user.buying_power),
             'xp': user.xp,
             'level': user.level,
@@ -530,6 +466,14 @@ class WatchlistStarView(APIView):
             return Response({'error': 'Not in watchlist'}, status=status.HTTP_404_NOT_FOUND)
 
 
+def _uuid_or_none(value):
+    """A UUID from a query parameter, or None (which matches nothing) when it isn't one."""
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
 class PriceAlertsView(APIView):
     """Get and manage price alerts."""
 
@@ -542,18 +486,44 @@ class PriceAlertsView(APIView):
         user = get_user(request)
         data = request.data
 
+        symbol = str(data.get('symbol') or '').strip().upper()
+        condition = data.get('condition', 'above')
+        target_price = parse_price(data.get('targetPrice'))
+        if not symbol or condition not in ('above', 'below') or target_price is None:
+            return Response({'error': 'Invalid alert parameters'}, status=status.HTTP_400_BAD_REQUEST)
+
         alert = PriceAlert.objects.create(
             user=user,
-            symbol=data.get('symbol', '').upper(),
-            condition=data.get('condition', 'above'),
-            target_price=Decimal(str(data.get('targetPrice', 0))),
+            symbol=symbol,
+            condition=condition,
+            target_price=target_price,
         )
 
         return Response(alert.to_dict(), status=status.HTTP_201_CREATED)
 
+    def patch(self, request):
+        """Turn an alert on or off: {"enabled": true|false}, ?id=<alert id>.
+
+        The worker turns an alert off once it fires. Turning it back on re-arms it.
+        """
+        user = get_user(request)
+        enabled = request.data.get('enabled')
+        if not isinstance(enabled, bool):
+            return Response({'error': 'enabled must be true or false'}, status=status.HTTP_400_BAD_REQUEST)
+        alert = PriceAlert.objects.filter(user=user, id=_uuid_or_none(request.query_params.get('id'))).first()
+        if alert is None:
+            return Response({'error': 'Alert not found'}, status=status.HTTP_404_NOT_FOUND)
+        alert.enabled = enabled
+        if enabled:
+            alert.triggered = False
+            alert.triggered_at = None
+            alert.triggered_price = None
+        alert.save(update_fields=['enabled', 'triggered', 'triggered_at', 'triggered_price'])
+        return Response(alert.to_dict())
+
     def delete(self, request):
         user = get_user(request)
-        alert_id = request.query_params.get('id')
+        alert_id = _uuid_or_none(request.query_params.get('id'))
 
         deleted, _ = PriceAlert.objects.filter(user=user, id=alert_id).delete()
 
@@ -589,6 +559,10 @@ class ResetAccountView(APIView):
         PriceAlert.objects.filter(user=user).delete()
         LimitOrder.objects.filter(user=user).delete()
         UserAchievement.objects.filter(user=user).delete()
+        # Copying stops too: its allocations are part of the money being reset.
+        CopyRelationship.objects.filter(copier=user).exclude(status=CopyRelationship.STOPPED).update(
+            status=CopyRelationship.STOPPED, remaining_funds=0, stopped_at=timezone.now(),
+        )
 
         # Reset buying power and XP
         user.buying_power = user.initial_balance
@@ -613,89 +587,63 @@ class LimitOrdersView(APIView):
         orders = LimitOrder.objects.filter(user=user, status=status_filter)
         return Response([o.to_dict() for o in orders])
 
-    @transaction.atomic
     def post(self, request):
         user = get_user(request)
         data = request.data
 
-        symbol = data.get('symbol', '').upper()
-        name = data.get('name', symbol)
-        trade_type = data.get('type', '').upper()
-        shares = Decimal(str(data.get('shares', 0)))
-        limit_price = Decimal(str(data.get('limitPrice', 0)))
-        currency = data.get('currency', 'USD')
+        symbol = str(data.get('symbol') or '').strip().upper()
+        trade_type = str(data.get('type') or '').strip().upper()
+        shares = parse_quantity(data.get('shares'))
+        limit_price = parse_price(data.get('limitPrice'))
 
-        if not symbol or trade_type not in ['BUY', 'SELL'] or shares <= 0 or limit_price <= 0:
+        if not symbol or trade_type not in ['BUY', 'SELL'] or shares is None or limit_price is None:
             return Response(
                 {'error': 'Invalid order parameters'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        total = shares * limit_price
-
         if trade_type == 'BUY':
-            if total > user.buying_power:
-                return Response(
-                    {'error': 'Insufficient buying power'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            # Reserve buying power
-            user.buying_power -= total
-            user.save()
-        else:
-            # Validate user has enough shares
-            try:
-                holding = Holding.objects.get(user=user, symbol=symbol)
-            except Holding.DoesNotExist:
-                return Response(
-                    {'error': f'No holdings for {symbol}'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if shares > holding.shares:
-                return Response(
-                    {'error': 'Insufficient shares'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+            user_market = user.settings.market if hasattr(user, 'settings') else 'US'
+            valid, market_error = is_symbol_valid_for_market(symbol, user_market)
+            if not valid:
+                return Response({'error': market_error}, status=status.HTTP_400_BAD_REQUEST)
 
-        order = LimitOrder.objects.create(
-            user=user,
-            symbol=symbol,
-            name=name,
-            trade_type=trade_type,
-            shares=shares,
-            limit_price=limit_price,
-            currency=currency,
-        )
+        # The quote confirms the symbol exists and supplies its currency and name.
+        quote = cached_quote(symbol)
+        if quote is None:
+            return Response(
+                {'error': f'No price found for {symbol}. Check the symbol and try again.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if trade_type == 'BUY' and cannot_buy_reason(quote):
+            return Response({'error': cannot_buy_reason(quote)}, status=status.HTTP_400_BAD_REQUEST)
+        name = str(data.get('name') or quote.name)[:200]
+
+        try:
+            order, buying_power = place_limit_order(
+                user, symbol, trade_type, shares, limit_price, name=name, currency=quote.currency,
+            )
+        except TradeRejected as rejected:
+            return Response(_rejection(rejected), status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             'order': order.to_dict(),
-            'buyingPower': float(user.buying_power),
+            'buyingPower': float(buying_power),
         }, status=status.HTTP_201_CREATED)
 
 
 class CancelLimitOrderView(APIView):
     """Cancel a pending limit order."""
 
-    @transaction.atomic
     def delete(self, request, order_id):
         user = get_user(request)
-
-        try:
-            order = LimitOrder.objects.get(id=order_id, user=user, status='PENDING')
-        except LimitOrder.DoesNotExist:
+        order = close_limit_order(order_id, 'CANCELLED', user_id=user.pk)
+        if order is None:
             return Response(
                 {'error': 'Order not found or not pending'},
                 status=status.HTTP_404_NOT_FOUND
             )
-
-        # Refund buying power for BUY orders
-        if order.trade_type == 'BUY':
-            user.buying_power += order.shares * order.limit_price
-            user.save()
-
-        order.status = 'CANCELLED'
-        order.save()
-
+        user.refresh_from_db(fields=['buying_power'])
         return Response({
             'success': True,
             'buyingPower': float(user.buying_power),
@@ -703,143 +651,42 @@ class CancelLimitOrderView(APIView):
 
 
 class FillLimitOrderView(APIView):
-    """Fill a limit order when price condition is met."""
+    """Fill a pending limit order now, if the live price has reached its limit.
 
-    @transaction.atomic
+    The background worker fills orders on its own; the web app calls this too,
+    so an order fills promptly while someone is watching. A "currentPrice" sent
+    by the client is ignored: the server checks and fills at a fresh quote.
+    """
+
     def post(self, request, order_id):
         user = get_user(request)
-        current_price = Decimal(str(request.data.get('currentPrice', 0)))
-
-        if current_price <= 0:
-            return Response(
-                {'error': 'Invalid current price'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        try:
-            order = LimitOrder.objects.get(id=order_id, user=user, status='PENDING')
-        except LimitOrder.DoesNotExist:
+        if not LimitOrder.objects.filter(id=order_id, user=user, status='PENDING').exists():
             return Response(
                 {'error': 'Order not found or not pending'},
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Re-validate price condition
-        if order.trade_type == 'BUY' and current_price > order.limit_price:
-            return Response(
-                {'error': 'Price condition not met for BUY'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        if order.trade_type == 'SELL' and current_price < order.limit_price:
-            return Response(
-                {'error': 'Price condition not met for SELL'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        total = order.shares * current_price
-
-        if order.trade_type == 'BUY':
-            # Buying power was already reserved; create/update holding
-            holding, created = Holding.objects.get_or_create(
-                user=user,
-                symbol=order.symbol,
-                defaults={'name': order.name, 'shares': 0, 'avg_cost': 0, 'currency': order.currency}
-            )
-
-            if not created:
-                current_value = holding.shares * holding.avg_cost
-                new_value = current_value + (order.shares * current_price)
-                new_shares = holding.shares + order.shares
-                holding.avg_cost = new_value / new_shares
-                holding.shares = new_shares
-            else:
-                holding.shares = order.shares
-                holding.avg_cost = current_price
-                holding.name = order.name
-
-            holding.save()
-
-            # Refund the difference if filled at a better price than reserved
-            reserved = order.shares * order.limit_price
-            actual = order.shares * current_price
-            if actual < reserved:
-                user.buying_power += (reserved - actual)
-                user.save()
-        else:
-            # SELL: re-validate shares still exist
-            try:
-                holding = Holding.objects.get(user=user, symbol=order.symbol)
-            except Holding.DoesNotExist:
-                order.status = 'CANCELLED'
-                order.save()
-                return Response(
-                    {'error': f'No holdings for {order.symbol}'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            if order.shares > holding.shares:
-                order.status = 'CANCELLED'
-                order.save()
-                return Response(
-                    {'error': 'Insufficient shares'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            # Credit buying power
-            user.buying_power += total
-            user.save()
-
-            # Update holding
-            holding.shares -= order.shares
-            if holding.shares == 0:
-                holding.delete()
-            else:
-                holding.save()
-
-        # Create trade record
-        trade = Trade.objects.create(
-            user=user,
-            symbol=order.symbol,
-            name=order.name,
-            trade_type=order.trade_type,
-            shares=order.shares,
-            price=current_price,
-            total=total,
-            currency=order.currency,
-        )
-
-        # Mark order as filled
-        order.status = 'FILLED'
-        order.filled_at = timezone.now()
-        order.save()
-
-        # Check for newly unlocked achievements
-        new_achievements = check_achievements(user)
-
-        # Award XP
-        sell_price = float(current_price) if order.trade_type == 'SELL' else None
-        avg_buy_price = None
-        if order.trade_type == 'SELL':
-            buy_trades = Trade.objects.filter(user=user, symbol=order.symbol, trade_type='BUY')
-            if buy_trades.exists():
-                total_cost = sum(float(t.price) * float(t.shares) for t in buy_trades)
-                total_shares = sum(float(t.shares) for t in buy_trades)
-                avg_buy_price = total_cost / total_shares if total_shares > 0 else 0
-        award_trade_xp(user, order.trade_type, sell_price=sell_price, avg_buy_price=avg_buy_price)
-        award_achievement_xp(user, new_achievements)
+        outcome = try_fill_limit_order(order_id)
+        if outcome.status != 'filled':
+            body = {'error': outcome.reason, 'status': outcome.status}
+            if outcome.price is not None:
+                body['price'] = float(outcome.price)
+            if outcome.order is not None:
+                body['order'] = outcome.order.to_dict()
+            http = status.HTTP_404_NOT_FOUND if outcome.status == 'not_pending' else status.HTTP_409_CONFLICT
+            return Response(body, status=http)
 
         user.refresh_from_db()
-
         response_data = {
-            'trade': trade.to_dict(),
-            'order': order.to_dict(),
+            'trade': outcome.fill.trade.to_dict(),
+            'order': outcome.order.to_dict(),
             'buyingPower': float(user.buying_power),
             'xp': user.xp,
             'level': user.level,
             'rank': user.rank,
         }
-        if new_achievements:
-            response_data['newAchievements'] = new_achievements
+        if outcome.new_achievements:
+            response_data['newAchievements'] = outcome.new_achievements
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 
@@ -853,13 +700,15 @@ class TransferFundsView(APIView):
         to_username = request.data.get('to_username', '').strip()
         amount = request.data.get('amount', 0)
 
-        try:
-            amount = Decimal(str(amount))
-        except Exception:
+        amount = to_decimal(amount)
+        if amount is None:
             return Response({'error': 'Invalid amount'}, status=status.HTTP_400_BAD_REQUEST)
-
         if amount <= 0:
             return Response({'error': 'Amount must be positive'}, status=status.HTTP_400_BAD_REQUEST)
+        if amount != amount.quantize(CENT):
+            return Response({'error': 'Amount can have at most two decimal places'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        amount = amount.quantize(CENT)
 
         if not to_username:
             return Response({'error': 'Recipient username is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -882,38 +731,31 @@ class TransferFundsView(APIView):
         if not is_friend:
             return Response({'error': 'You can only transfer funds to accepted friends'}, status=status.HTTP_403_FORBIDDEN)
 
-        # Get sender's and recipient's currencies
-        sender_currency = 'USD'
-        if hasattr(user, 'settings'):
-            sender_currency = user.settings.currency or 'USD'
-
-        recipient_currency = 'USD'
-        if hasattr(recipient, 'settings'):
-            recipient_currency = recipient.settings.currency or 'USD'
+        # Lock both accounts (always in the same order, so two transfers can't deadlock)
+        # and read their balances again: the ones loaded above may be out of date.
+        locked = {u.pk: u for u in UserProfile.objects.select_for_update()
+                  .filter(pk__in=[user.pk, recipient.pk]).order_by('pk')}
+        user, recipient = locked[user.pk], locked[recipient.pk]
+        sender_currency = fx.account_currency(user)
+        recipient_currency = fx.account_currency(recipient)
 
         # Check sufficient buying power (amount is in sender's currency)
         if amount > user.buying_power:
             return Response({'error': 'Insufficient buying power'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            # Convert from sender's currency to recipient's currency
-            recipient_amount = CurrencyExchangeService.convert(amount, sender_currency, recipient_currency)
-        except Exception:
-            return Response({'error': 'Currency conversion failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            recipient_amount = fx.convert(amount, sender_currency, recipient_currency, fx.CREDIT)
+            usd_amount = fx.convert(amount, sender_currency, 'USD')      # for the record
+        except fx.FxUnavailable as missing:
+            return Response({'error': f'No exchange rate is available for {missing.currency}.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if recipient_amount <= 0:
+            return Response({'error': 'Amount is too small to transfer'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Deduct from sender in sender's currency
         user.buying_power -= amount
-        user.save()
-
-        # Add to recipient in recipient's currency
+        user.save(update_fields=['buying_power', 'updated_at'])
         recipient.buying_power += recipient_amount
-        recipient.save()
-
-        # Store USD equivalent for record-keeping
-        try:
-            usd_amount = CurrencyExchangeService.convert(amount, sender_currency, 'USD')
-        except Exception:
-            usd_amount = amount  # fallback
+        recipient.save(update_fields=['buying_power', 'updated_at'])
 
         # Record transfer
         transfer = Transfer.objects.create(
@@ -948,7 +790,8 @@ class ExchangeRatesView(APIView):
     """Get current exchange rates and status."""
 
     def get(self, request):
-        rates = CurrencyExchangeService.get_rates()
+        # The same rates the server converts with (fx.py), so the app shows what trades will cost.
+        rates = {code: float(fx.rate('USD', code)) for code in fx.supported_currencies()}
         status_info = CurrencyExchangeService.get_status()
         return Response({
             'rates': rates,
@@ -1048,21 +891,20 @@ class UpdateMarketView(APIView):
 
 
 class UpdateCurrencyView(APIView):
-    """Update user's preferred trading currency."""
+    """The account's currency: the one its cash is held in and amounts are shown in."""
 
-    # Exchange rates relative to USD (approximate)
-    EXCHANGE_RATES = {
-        'USD': 1.0,
-        'EUR': 0.92,
-        'GBP': 0.79,
-        'INR': 83.12,
-        'JPY': 149.50,
-        'CAD': 1.36,
-        'AUD': 1.53,
-        'CHF': 0.88,
-        'CNY': 7.24,
-        'SGD': 1.34,
-    }
+    CURRENCY_NAMES = [
+        ('USD', 'US Dollar'),
+        ('EUR', 'Euro'),
+        ('GBP', 'British Pound'),
+        ('INR', 'Indian Rupee'),
+        ('JPY', 'Japanese Yen'),
+        ('CAD', 'Canadian Dollar'),
+        ('AUD', 'Australian Dollar'),
+        ('CHF', 'Swiss Franc'),
+        ('CNY', 'Chinese Yuan'),
+        ('SGD', 'Singapore Dollar'),
+    ]
 
     CURRENCY_SYMBOLS = {
         'USD': '$',
@@ -1077,105 +919,84 @@ class UpdateCurrencyView(APIView):
         'SGD': 'S$',
     }
 
+    @staticmethod
+    def _rates() -> dict:
+        """Units of each currency per US dollar, at the current rates."""
+        return {code: float(fx.rate('USD', code)) for code in fx.supported_currencies()}
+
     def get(self, request):
         """Get available currencies and exchange rates."""
+        rates = self._rates()
         return Response({
             'currencies': [
-                {'code': code, 'name': name, 'symbol': self.CURRENCY_SYMBOLS.get(code, code), 'rate': self.EXCHANGE_RATES.get(code, 1.0)}
-                for code, name in [
-                    ('USD', 'US Dollar'),
-                    ('EUR', 'Euro'),
-                    ('GBP', 'British Pound'),
-                    ('INR', 'Indian Rupee'),
-                    ('JPY', 'Japanese Yen'),
-                    ('CAD', 'Canadian Dollar'),
-                    ('AUD', 'Australian Dollar'),
-                    ('CHF', 'Swiss Franc'),
-                    ('CNY', 'Chinese Yuan'),
-                    ('SGD', 'Singapore Dollar'),
-                ]
+                {'code': code, 'name': name, 'symbol': self.CURRENCY_SYMBOLS.get(code, code), 'rate': rates[code]}
+                for code, name in self.CURRENCY_NAMES if code in rates
             ],
-            'exchangeRates': self.EXCHANGE_RATES,
+            'exchangeRates': rates,
             'symbols': self.CURRENCY_SYMBOLS,
         })
 
     def post(self, request):
-        """Update user's currency preference."""
+        """Switch the account's currency. Its cash is converted at the current rate."""
         user = get_user(request)
-        currency = request.data.get('currency', 'USD').upper()
+        currency = str(request.data.get('currency') or 'USD').upper()
 
-        valid_currencies = list(self.EXCHANGE_RATES.keys())
+        valid_currencies = [code for code, _ in self.CURRENCY_NAMES if fx.is_supported(code)]
         if currency not in valid_currencies:
             return Response(
                 {'error': f'Invalid currency. Valid options: {", ".join(valid_currencies)}'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-
-        if not hasattr(user, 'settings'):
-            settings = UserSettings.objects.create(user=user)
-        else:
-            settings = user.settings
-
-        settings.currency = currency
-        settings.save()
+        try:
+            user = change_account_currency(user.pk, currency)
+        except ValueError as error:
+            return Response({'error': str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             'success': True,
-            'currency': settings.currency,
+            'currency': currency,
             'symbol': self.CURRENCY_SYMBOLS.get(currency, currency),
-            'exchangeRate': self.EXCHANGE_RATES.get(currency, 1.0),
+            'exchangeRate': float(fx.rate('USD', currency)),
+            'buyingPower': float(user.buying_power),
+            'initialBalance': float(user.initial_balance),
         })
 
 
-def compute_trader_stats(user):
-    """Compute trading stats for a user. Returns dict with portfolioReturn, realizedProfit, totalTrades, winRate."""
-    trades = Trade.objects.filter(user=user)
-    holdings = Holding.objects.filter(user=user)
-    total_trades = trades.count()
-
-    total_invested = sum(float(h.shares) * float(h.avg_cost) for h in holdings)
-
-    # Realized profit from sells
-    realized_profit = 0
-    sell_trades = trades.filter(trade_type='SELL')
-    winning_sells = 0
-    total_sells = sell_trades.count()
-
-    for sell in sell_trades:
-        buy_trades_for_symbol = trades.filter(
-            trade_type='BUY', symbol=sell.symbol,
-            executed_at__lte=sell.executed_at,
-        )
-        if buy_trades_for_symbol.exists():
-            total_buy_cost = sum(float(t.price) * float(t.shares) for t in buy_trades_for_symbol)
-            total_buy_shares = sum(float(t.shares) for t in buy_trades_for_symbol)
-            avg_buy_price = total_buy_cost / total_buy_shares if total_buy_shares > 0 else 0
-            realized_profit += (float(sell.price) - avg_buy_price) * float(sell.shares)
-            if float(sell.price) > avg_buy_price:
-                winning_sells += 1
-
-    # Portfolio return %
-    initial = float(user.initial_balance) if user.initial_balance > 0 else 100000
-    net_worth = float(user.buying_power) + total_invested
-    portfolio_return = ((net_worth - initial) / initial) * 100
-
-    win_rate = (winning_sells / total_sells * 100) if total_sells > 0 else 0
-
-    return {
-        'portfolioReturn': round(portfolio_return, 2),
-        'realizedProfit': round(realized_profit, 2),
-        'totalTrades': total_trades,
-        'winRate': round(win_rate, 1),
-    }
-
-
 class LeaderboardView(APIView):
-    """Public leaderboard endpoint. Auth is optional (allows friend-scoped queries)."""
+    """Public leaderboard endpoint. Auth is optional (allows friend-scoped queries).
+
+    Returns use market prices (unrealized gains count). The global list is
+    cached for a minute, about as long as the quotes it's priced with.
+    """
     permission_classes = []
+    CACHE_KEY = 'leaderboard:global:v2'
+    CACHE_SECONDS = 60
+
+    @staticmethod
+    def _entries(users) -> list:
+        """Leaderboard rows for `users` who have traded. Agent accounts are left out."""
+        # Agent accounts (AI models trading over the API) rank on their own benchmark
+        # leaderboards, never next to people.
+        users = list(users.filter(is_agent=False, trades__isnull=False).distinct().select_related('settings'))
+        stats = leaderboard_stats(users)
+        return [{
+            'userId': str(user.id),
+            'name': user.name,
+            'username': user.username,
+            'initials': user.initials,
+            'avatarUrl': f'/media/{user.avatar_url}' if user.avatar_url and not user.avatar_url.startswith(('http://', 'https://')) else (user.avatar_url or None),
+            'level': user.level,
+            'rank': user.rank,
+            'xp': user.xp,
+            **stats[user.pk],
+        } for user in users]
 
     def get(self, request):
         sort_by = request.query_params.get('sort', 'portfolio_return')
-        limit = min(int(request.query_params.get('limit', 50)), 100)
+        try:
+            limit = max(1, min(int(request.query_params.get('limit', 50)), 100))
+        except (TypeError, ValueError):
+            limit = 50
         scope = request.query_params.get('scope', 'global')
 
         # Get current user if authenticated
@@ -1197,31 +1018,13 @@ class LeaderboardView(APIView):
             for f in friendships:
                 friend_ids.add(f.to_user_id if f.from_user_id == current_user.id else f.from_user_id)
             friend_ids.add(current_user.id)
-            users = UserProfile.objects.filter(id__in=friend_ids)
+            entries = self._entries(UserProfile.objects.filter(id__in=friend_ids))
         else:
-            users = UserProfile.objects.all()
-        # Agent accounts (AI models trading over the API) rank on their own benchmark
-        # leaderboards, never next to people.
-        users = users.filter(is_agent=False)
-        entries = []
-
-        for user in users:
-            stats = compute_trader_stats(user)
-            if stats['totalTrades'] == 0:
-                continue
-
-            entries.append({
-                'userId': str(user.id),
-                'name': user.name,
-                'username': user.username,
-                'initials': user.initials,
-                'avatarUrl': f'/media/{user.avatar_url}' if user.avatar_url and not user.avatar_url.startswith(('http://', 'https://')) else (user.avatar_url or None),
-                'level': user.level,
-                'rank': user.rank,
-                'xp': user.xp,
-                **stats,
-                'isCurrentUser': str(user.id) == current_user_id,
-            })
+            entries = cache.get(self.CACHE_KEY)
+            if entries is None:
+                entries = self._entries(UserProfile.objects.all())
+                cache.set(self.CACHE_KEY, entries, self.CACHE_SECONDS)
+        entries = [{**e, 'isCurrentUser': e['userId'] == current_user_id} for e in entries]
 
         # Sort
         sort_keys = {
@@ -1346,9 +1149,10 @@ class FriendsListView(APIView):
         ).select_related('from_user', 'to_user')
 
         friends = []
-        for f in accepted:
-            friend_user = f.to_user if f.from_user_id == user.id else f.from_user
-            stats = compute_trader_stats(friend_user)
+        pairs = [(f, f.to_user if f.from_user_id == user.id else f.from_user) for f in accepted]
+        all_stats = leaderboard_stats([friend_user for _, friend_user in pairs])
+        for f, friend_user in pairs:
+            stats = all_stats[friend_user.pk]
             friends.append({
                 'friendshipId': str(f.id),
                 'username': friend_user.username,

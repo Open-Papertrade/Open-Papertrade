@@ -11,7 +11,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from .models import Trade, UserProfile, UserSettings
-from .views import get_user, compute_trader_stats
+from .views import get_user
+from .stats import leaderboard_stats
 
 _CURRENCY_SYMBOLS = {
     'USD': '$', 'EUR': '€', 'GBP': '£', 'INR': '₹',
@@ -214,13 +215,8 @@ def compute_weekly_report(user):
     date_range = f"{monday.strftime('%b %d').upper()} - {sunday.strftime('%b %d, %Y').upper()}"
 
     # User leaderboard position
-    all_users = UserProfile.objects.filter(is_agent=False)  # rank among people only
-    entries = []
-    for u in all_users:
-        stats = compute_trader_stats(u)
-        if stats['totalTrades'] == 0:
-            continue
-        entries.append((u.id, stats['portfolioReturn']))
+    traders = UserProfile.objects.filter(is_agent=False, trades__isnull=False).distinct()  # rank among people only
+    entries = [(uid, stats['portfolioReturn']) for uid, stats in leaderboard_stats(traders).items()]
     entries.sort(key=lambda x: x[1], reverse=True)
     position = next((i + 1 for i, (uid, _) in enumerate(entries) if uid == user.id), len(entries) or 1)
 
