@@ -7,9 +7,11 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 
+from .money import format_money, holding_value, trade_amount, trade_fx
+
 
 def compute_trading_score(trades: list[dict], holdings: list[dict], patterns: list[dict],
-                          buying_power: float, initial_balance: float) -> dict:
+                          buying_power: float, initial_balance: float, currency: str = 'USD') -> dict:
     """
     Score user across 5 dimensions (0-100 each):
     - Risk Management
@@ -34,7 +36,7 @@ def compute_trading_score(trades: list[dict], holdings: list[dict], patterns: li
     timing = _score_timing(sells, buys)
     discipline = _score_discipline(sorted_trades, patterns)
     diversification = _score_diversification(holdings, patterns)
-    performance = _score_performance(sells, buys, buying_power, initial_balance, holdings)
+    performance = _score_performance(sells, buys, buying_power, initial_balance, holdings, currency)
 
     scores = {
         "riskManagement": risk,
@@ -61,7 +63,7 @@ def _score_risk_management(trades, holdings, patterns, buying_power, initial_bal
 
     # Position sizing consistency
     if len(trades) >= 5:
-        sizes = [float(t["total"]) for t in trades]
+        sizes = [trade_amount(t) for t in trades]
         avg = sum(sizes) / len(sizes)
         cv = (sum((s - avg) ** 2 for s in sizes) / len(sizes)) ** 0.5 / avg if avg > 0 else 0
         if cv < 0.3:
@@ -72,7 +74,7 @@ def _score_risk_management(trades, holdings, patterns, buying_power, initial_bal
             reasons.append("Highly inconsistent position sizes")
 
     # Cash reserve
-    total_invested = sum(float(h["shares"]) * float(h["avg_cost"]) for h in holdings)
+    total_invested = sum(holding_value(h) for h in holdings)
     net_worth = buying_power + total_invested
     cash_pct = (buying_power / net_worth * 100) if net_worth > 0 else 100
     if cash_pct > 15:
@@ -204,9 +206,9 @@ def _score_diversification(holdings, patterns) -> dict:
         reasons.append(f"Only {n} position(s) — too concentrated")
 
     # Check max concentration
-    total_val = sum(float(h["shares"]) * float(h["avg_cost"]) for h in holdings)
+    total_val = sum(holding_value(h) for h in holdings)
     if total_val > 0:
-        max_pct = max(float(h["shares"]) * float(h["avg_cost"]) / total_val * 100 for h in holdings)
+        max_pct = max(holding_value(h) / total_val * 100 for h in holdings)
         if max_pct < 20:
             score += 15
             reasons.append(f"Largest position is only {max_pct:.0f}%")
@@ -224,12 +226,12 @@ def _score_diversification(holdings, patterns) -> dict:
     return {"score": _clamp(score), "reasons": reasons}
 
 
-def _score_performance(sells, buys, buying_power, initial_balance, holdings) -> dict:
+def _score_performance(sells, buys, buying_power, initial_balance, holdings, currency: str = 'USD') -> dict:
     score = 50
     reasons = []
 
     # Portfolio return
-    holdings_val = sum(float(h["shares"]) * float(h["avg_cost"]) for h in holdings)
+    holdings_val = sum(holding_value(h) for h in holdings)
     net_worth = buying_power + holdings_val
     return_pct = ((net_worth - initial_balance) / initial_balance * 100) if initial_balance > 0 else 0
 
@@ -254,11 +256,11 @@ def _score_performance(sells, buys, buying_power, initial_balance, holdings) -> 
     for sell in sells:
         avg = _avg_buy(buys, sell["symbol"], sell["executed_at"])
         if avg > 0:
-            realized += (float(sell["price"]) - avg) * float(sell["shares"])
+            realized += (float(sell["price"]) - avg) * float(sell["shares"]) * trade_fx(sell)
 
     if realized > 0:
         score += 10
-        reasons.append(f"Positive realized P&L: ${realized:,.0f}")
+        reasons.append(f"Positive realized P&L: {format_money(realized, currency)}")
     elif realized < -1000:
         score -= 10
 
