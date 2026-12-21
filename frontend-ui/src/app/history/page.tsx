@@ -5,17 +5,27 @@ import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import MetricCard from "@/components/MetricCard";
 import { usePortfolio } from "@/context/PortfolioContext";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { convertCurrency, formatCurrency, formatDate } from "@/lib/utils";
 
 export default function HistoryPage() {
-  const { transactions } = usePortfolio();
+  const { transactions, currency } = usePortfolio();
   const [filter, setFilter] = useState<"ALL" | "BUY" | "SELL">("ALL");
+
+  // Each trade's price and total are in the stock's own currency (rupees for Indian
+  // stocks, dollars for US ones). Convert to the display currency before adding up.
+  const inDisplayCurrency = (amount: number, from: string) => convertCurrency(amount, from, currency);
+  // What a trade moved in the account: the amount recorded when it filled, when there is one
+  // in today's account currency; otherwise its total converted at today's rate.
+  const accountAmount = (tx: (typeof transactions)[number]) =>
+    tx.settledAmount != null && tx.settledCurrency
+      ? inDisplayCurrency(tx.settledAmount, tx.settledCurrency)
+      : inDisplayCurrency(tx.total, tx.currency);
 
   const exportCSV = () => {
     if (transactions.length === 0) return;
-    const header = "Date,Type,Symbol,Shares,Price,Total";
+    const header = "Date,Type,Symbol,Shares,Price,Total,Currency,Account amount,Account currency";
     const rows = transactions.map((tx) =>
-      `${new Date(tx.date).toISOString().split("T")[0]},${tx.type},${tx.symbol},${tx.shares},${tx.price},${tx.total}`
+      `${new Date(tx.date).toISOString().split("T")[0]},${tx.type},${tx.symbol},${tx.shares},${tx.price},${tx.total},${tx.currency},${tx.settledAmount ?? ""},${tx.settledCurrency ?? ""}`
     );
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -33,7 +43,7 @@ export default function HistoryPage() {
   });
 
   const totalTrades = transactions.length;
-  const totalVolume = transactions.reduce((sum, tx) => sum + tx.total, 0);
+  const totalVolume = transactions.reduce((sum, tx) => sum + accountAmount(tx), 0);
   const buyTrades = transactions.filter((tx) => tx.type === "BUY").length;
   const sellTrades = transactions.filter((tx) => tx.type === "SELL").length;
 
@@ -43,7 +53,7 @@ export default function HistoryPage() {
     const txDate = new Date(tx.date);
     return txDate.getMonth() === now.getMonth() && txDate.getFullYear() === now.getFullYear();
   });
-  const thisMonthVolume = thisMonthTrades.reduce((sum, tx) => sum + tx.total, 0);
+  const thisMonthVolume = thisMonthTrades.reduce((sum, tx) => sum + accountAmount(tx), 0);
 
   // Calculate actual P/L per SELL trade by comparing to avg buy price
   // and compute average hold time from BUY→SELL pairs
@@ -70,7 +80,8 @@ export default function HistoryPage() {
     if (!buy || buy.totalShares === 0) return { ...tx, pl: 0 };
 
     const avgCost = buy.totalCost / buy.totalShares;
-    const pl = (tx.price - avgCost) * tx.shares;
+    // Buys and sells of one symbol share a currency; the profit is converted for comparing across symbols.
+    const pl = inDisplayCurrency((tx.price - avgCost) * tx.shares, tx.currency);
 
     // Track hold time
     const sellDate = new Date(tx.date);
@@ -196,8 +207,15 @@ export default function HistoryPage() {
                       </td>
                       <td className={`${td} ticker whitespace-nowrap`}>{tx.symbol}</td>
                       <td className={`${td} num text-ink-2 max-sm:hidden`}>{tx.shares}</td>
-                      <td className={`${td} num whitespace-nowrap max-sm:hidden`}>{formatCurrency(tx.price)}</td>
-                      <td className={`${td} num whitespace-nowrap`}>{formatCurrency(tx.total)}</td>
+                      <td className={`${td} num whitespace-nowrap max-sm:hidden`}>{formatCurrency(tx.price, false, { sourceCurrency: tx.currency })}</td>
+                      <td className={`${td} num whitespace-nowrap`}>
+                        {formatCurrency(accountAmount(tx))}
+                        {tx.currency !== currency && (
+                          <span className="block text-xs text-muted">
+                            {formatCurrency(tx.total, false, { currency: tx.currency, convertFromUSD: false })}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

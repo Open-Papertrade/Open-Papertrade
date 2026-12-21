@@ -21,7 +21,7 @@ import MetricCard from "@/components/MetricCard";
 import StockChart from "@/components/StockChart";
 import StockNews from "@/components/StockNews";
 import { usePortfolio } from "@/context/PortfolioContext";
-import { formatCurrency, formatPercent, formatTime, getMarketStatus, getMarketStatusLocal, MarketStatus } from "@/lib/utils";
+import { convertCurrency, formatCurrency, formatPercent, formatTime, getMarketStatus, getMarketStatusLocal, MarketStatus } from "@/lib/utils";
 import { stockAPI, StockQuote, SearchResult } from "@/lib/api";
 
 export default function TradePage() {
@@ -47,6 +47,7 @@ function TradePageContent() {
     cancelLimitOrder,
     getStockBySymbol,
     market,
+    currency,
   } = usePortfolio();
 
   // Search state
@@ -111,6 +112,10 @@ function TradePageContent() {
   const effectivePrice = marketOrLimit === "LIMIT" && limitPrice ? parseFloat(limitPrice) : currentPrice;
   const estimatedTotal = quantity * effectivePrice;
   const sourceCurrency = selectedQuote?.currency || getStockBySymbol(selectedSymbol)?.currency || 'USD';
+  // Buying power is in the account's currency; the stock may be priced in another.
+  const inAccountCurrency = (amount: number) => convertCurrency(amount, sourceCurrency, currency);
+  const estimatedCost = inAccountCurrency(estimatedTotal);
+  const isForeignCurrency = sourceCurrency !== currency;
 
   // Recent transactions
   const recentTrades = transactions.slice(0, 5);
@@ -216,35 +221,29 @@ function TradePageContent() {
     if (marketOrLimit === "LIMIT") {
       const lp = parseFloat(limitPrice);
       if (!lp || lp <= 0) return;
-      const success = await createLimitOrder(orderType, selectedSymbol, stockName, quantity, lp, sourceCurrency);
-      if (success) {
+      const outcome = await createLimitOrder(orderType, selectedSymbol, stockName, quantity, lp);
+      if (outcome.ok) {
         setMessage({
           type: "success",
-          text: `Limit order placed: ${orderType} ${quantity} ${selectedSymbol} @ ${formatCurrency(lp)}`,
+          text: `Limit order placed: ${orderType} ${quantity} ${selectedSymbol} @ ${formatCurrency(lp, false, { sourceCurrency })}`,
         });
         setQuantity(1);
         setLimitPrice("");
       } else {
-        setMessage({
-          type: "error",
-          text: orderType === "BUY" ? "Insufficient buying power" : "Insufficient shares",
-        });
+        setMessage({ type: "error", text: outcome.error });
       }
     } else {
       if (!currentPrice) return;
-      const success = await executeTrade(orderType, selectedSymbol, stockName, quantity, currentPrice, sourceCurrency);
-      if (success) {
+      const outcome = await executeTrade(orderType, selectedSymbol, stockName, quantity);
+      if (outcome.ok) {
         setMessage({
           type: "success",
-          text: `${orderType === "BUY" ? "Bought" : "Sold"} ${quantity} ${selectedSymbol} @ ${formatCurrency(currentPrice)}`,
+          text: `${orderType === "BUY" ? "Bought" : "Sold"} ${quantity} ${selectedSymbol} @ ${formatCurrency(outcome.price, false, { sourceCurrency })}`,
         });
         setQuantity(1);
         fetchQuote(selectedSymbol);
       } else {
-        setMessage({
-          type: "error",
-          text: orderType === "BUY" ? "Insufficient buying power" : "Insufficient shares",
-        });
+        setMessage({ type: "error", text: outcome.error });
       }
     }
 
@@ -260,21 +259,22 @@ function TradePageContent() {
     if (marketOrLimit === "LIMIT") {
       const lp = parseFloat(limitPrice);
       if (!lp || lp <= 0) return false;
-      const total = quantity * lp;
+      const total = inAccountCurrency(quantity * lp);
       if (orderType === "BUY") return total <= buyingPower;
       return !!(selectedHolding && selectedHolding.shares >= quantity);
     }
 
     if (!currentPrice) return false;
-    if (orderType === "BUY") return estimatedTotal <= buyingPower;
+    if (orderType === "BUY") return estimatedCost <= buyingPower;
     return !!(selectedHolding && selectedHolding.shares >= quantity);
-  }, [orderType, estimatedTotal, buyingPower, selectedHolding, quantity, currentPrice, marketStatus.isOpen, marketOrLimit, limitPrice]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inAccountCurrency depends only on the two currencies
+  }, [orderType, estimatedCost, sourceCurrency, currency, buyingPower, selectedHolding, quantity, currentPrice, marketStatus.isOpen, marketOrLimit, limitPrice]);
 
   // Quick quantity buttons
   const setQuantityPercent = (percent: number) => {
     const price = marketOrLimit === "LIMIT" && limitPrice ? parseFloat(limitPrice) : currentPrice;
     if (orderType === "BUY" && price > 0) {
-      const maxShares = Math.floor((buyingPower * percent) / price);
+      const maxShares = Math.floor((buyingPower * percent) / inAccountCurrency(price));
       setQuantity(Math.max(1, maxShares));
     } else if (orderType === "SELL" && selectedHolding) {
       const shares = Math.floor(selectedHolding.shares * percent);
@@ -707,6 +707,12 @@ function TradePageContent() {
                     {formatCurrency(estimatedTotal, false, { sourceCurrency })}
                   </span>
                 </div>
+                {isForeignCurrency && estimatedTotal > 0 && (
+                  <p className="text-right text-xs text-muted">
+                    {formatCurrency(estimatedTotal, false, { currency: sourceCurrency, convertFromUSD: false })} at
+                    today&apos;s exchange rate
+                  </p>
+                )}
               </div>
 
               {/* Available Balance */}
@@ -794,7 +800,7 @@ function TradePageContent() {
                         <span className="ticker text-sm truncate">{trade.symbol}</span>
                       </div>
                       <div className="text-right text-sm tabular-nums text-ink whitespace-nowrap">
-                        {trade.shares} @ {formatCurrency(trade.price)}
+                        {trade.shares} @ {formatCurrency(trade.price, false, { sourceCurrency: trade.currency })}
                       </div>
                     </div>
                   ))}

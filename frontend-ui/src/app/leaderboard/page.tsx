@@ -329,7 +329,7 @@ function PodiumCard({
 
   const metricValue =
     sortBy === 'portfolio_return' ? `${entry.portfolioReturn >= 0 ? '+' : ''}${entry.portfolioReturn}%` :
-    sortBy === 'realized_profit' ? formatCurrency(entry.realizedProfit) :
+    sortBy === 'realized_profit' ? formatCurrency(entry.realizedProfit, false, { sourceCurrency: "USD" }) :
     sortBy === 'total_trades' ? `${entry.totalTrades} trades` :
     sortBy === 'win_rate' ? `${entry.winRate}% wins` :
     `${entry.xp.toLocaleString()} XP`;
@@ -492,7 +492,7 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
       <div className="text-right">
         <span className={`text-sm tabular-nums ${profitPositive ? 'up' : 'down'}`}>
           {profitPositive ? '+' : ''}
-          {formatCurrency(entry.realizedProfit)}
+          {formatCurrency(entry.realizedProfit, false, { sourceCurrency: "USD" })}
         </span>
       </div>
 

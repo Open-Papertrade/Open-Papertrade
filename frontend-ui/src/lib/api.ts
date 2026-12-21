@@ -110,6 +110,11 @@ export interface UserSettings {
   };
 }
 
+// PATCH /users/settings/ body: the backend applies any subset of each group's fields.
+export type UserSettingsUpdate = {
+  [K in keyof UserSettings]?: Partial<UserSettings[K]>;
+};
+
 export interface MarketInfo {
   code: string;
   name: string;
@@ -173,6 +178,15 @@ export interface PublicProfile {
   achievements: Achievement[];
 }
 
+// A follow from the copy-trading endpoints (TraderFollow.to_dict on the backend).
+export interface TraderFollow {
+  id: string;
+  follower: { id: string; username: string; name: string; avatarUrl: string | null };
+  leader: { id: string; username: string; name: string; avatarUrl: string | null };
+  feedDelay: string;
+  createdAt: string;
+}
+
 export interface LeaderboardResponse {
   leaderboard: LeaderboardEntry[];
   totalTraders: number;
@@ -215,6 +229,9 @@ export interface Trade {
   price: number;
   total: number;
   currency?: string;
+  /** What the trade moved in the account's own currency; null on trades made before conversion existed. */
+  settledAmount?: number | null;
+  settledCurrency?: string | null;
   executedAt: string;
 }
 
@@ -231,7 +248,10 @@ export interface PriceAlert {
   condition: string;
   targetPrice: number;
   enabled: boolean;
+  /** Set by the server's worker when the price crosses the target; the alert is then turned off. */
   triggered: boolean;
+  triggeredAt?: string | null;
+  triggeredPrice?: number | null;
 }
 
 export interface Currency {
@@ -544,7 +564,7 @@ class UserAPI {
   /**
    * Update user settings
    */
-  async updateSettings(data: Partial<UserSettings>): Promise<UserSettings> {
+  async updateSettings(data: UserSettingsUpdate): Promise<UserSettings> {
     return this.fetch('/users/settings/', {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -601,20 +621,34 @@ class UserAPI {
   /**
    * Get trade history
    */
-  async getTrades(limit = 50): Promise<Trade[]> {
-    return this.fetch(`/users/trades/?limit=${limit}`);
+  async getTrades(limit = 50, offset = 0): Promise<Trade[]> {
+    return this.fetch(`/users/trades/?limit=${limit}&offset=${offset}`);
+  }
+
+  /** Every trade, newest first. The server returns at most 1000 at a time, so this pages through. */
+  async getAllTrades(): Promise<Trade[]> {
+    const pageSize = 1000;
+    const all: Trade[] = [];
+    for (let page = 0; page < 50; page++) {
+      const batch = await this.getTrades(pageSize, page * pageSize);
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return all;
   }
 
   /**
    * Execute a trade
+   */
+  /**
+   * Place a market order. The server fills it at its own live price and
+   * returns that price in `trade.price`.
    */
   async executeTrade(data: {
     symbol: string;
     name: string;
     type: 'BUY' | 'SELL';
     shares: number;
-    price: number;
-    currency?: string;
   }): Promise<{ trade: Trade; buyingPower: number; newAchievements?: Achievement[]; xp?: number; level?: number; rank?: string }> {
     return this.fetch('/users/trades/execute/', {
       method: 'POST',
@@ -658,7 +692,6 @@ class UserAPI {
     type: 'BUY' | 'SELL';
     shares: number;
     limitPrice: number;
-    currency?: string;
   }): Promise<{ order: { id: string; type: string; orderType: string; symbol: string; name: string; shares: number; price: number; currency: string; status: string; createdAt: string; filledAt: string | null; expiresAt: string | null }; buyingPower: number }> {
     return this.fetch('/users/orders/', {
       method: 'POST',
@@ -678,10 +711,13 @@ class UserAPI {
   /**
    * Fill a limit order
    */
-  async fillLimitOrder(orderId: string, currentPrice: number): Promise<{ trade: Trade; order: { id: string; status: string }; buyingPower: number }> {
+  /**
+   * Ask the server to fill a pending limit order now. It checks its own live
+   * price against the limit; it answers 409 when the price hasn't reached it.
+   */
+  async fillLimitOrder(orderId: string): Promise<{ trade: Trade; order: { id: string; status: string }; buyingPower: number }> {
     return this.fetch(`/users/orders/${orderId}/fill/`, {
       method: 'POST',
-      body: JSON.stringify({ currentPrice }),
     });
   }
 
@@ -727,6 +763,16 @@ class UserAPI {
     return this.fetch('/users/alerts/', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  }
+
+  /**
+   * Turn a price alert on or off. Turning a triggered alert back on re-arms it.
+   */
+  async setAlertEnabled(alertId: string, enabled: boolean): Promise<PriceAlert> {
+    return this.fetch(`/users/alerts/?id=${encodeURIComponent(alertId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
     });
   }
 
@@ -785,7 +831,11 @@ class UserAPI {
   /**
    * Update currency preference
    */
-  async updateCurrency(currency: string): Promise<{ success: boolean; currency: string; symbol: string; exchangeRate: number }> {
+  async updateCurrency(currency: string): Promise<{
+    success: boolean; currency: string; symbol: string; exchangeRate: number;
+    /** Cash after it was converted to the new currency. */
+    buyingPower?: number; initialBalance?: number;
+  }> {
     return this.fetch('/users/currency/', {
       method: 'POST',
       body: JSON.stringify({ currency }),

@@ -13,19 +13,49 @@ import {
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
-import ScoreRadar from "@/components/coaching/ScoreRadar";
-import PatternCard from "@/components/coaching/PatternCard";
-import TipCard from "@/components/coaching/TipCard";
+import ScoreRadar, { type ScoreData } from "@/components/coaching/ScoreRadar";
+import PatternCard, { type Pattern } from "@/components/coaching/PatternCard";
+import TipCard, { type Tip } from "@/components/coaching/TipCard";
 import CoachChat from "@/components/coaching/CoachChat";
 import { API_HOST } from "@/lib/api";
+import { formatCurrency } from "@/lib/utils";
 
 type Tab = "overview" | "patterns" | "tips" | "chat";
 
+interface PortfolioSummary {
+  totalTrades: number;
+  buys: number;
+  sells: number;
+  winRate: number;
+  totalReturnPct: number;
+  realizedPnl: number;
+  netWorth: number;
+  tradesPerWeek: number;
+  avgHoldDays: number;
+  avgTradeSize: number;
+  holdingsCount: number;
+}
+
+// The portfolio and score blocks only carry their figures when hasData is true.
+type CoachingPortfolio =
+  | { hasData: false; message: string }
+  | {
+      hasData: true;
+      summary: PortfolioSummary;
+      concentration: { breakdown: Record<string, number>; maxPct: number; topHolding: string | null };
+      tradingSpanDays: number;
+    };
+
+type CoachingScores =
+  | { hasData: false; message: string }
+  | { hasData: true; scores: ScoreData; overall: number; grade: string };
+
+// GET /api/users/coaching/dashboard/
 interface DashboardData {
-  portfolio: any;
-  patterns: any[];
-  scores: any;
-  tips: any[];
+  portfolio: CoachingPortfolio;
+  patterns: Pattern[];
+  scores: CoachingScores;
+  tips: Tip[];
   llmAvailable: boolean;
   model: string | null;
 }
@@ -44,10 +74,10 @@ export default function CoachingPage() {
         credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to load coaching data");
-      const d = await res.json();
+      const d: DashboardData = await res.json();
       setData(d);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load coaching data");
     }
     setLoading(false);
   }, []);
@@ -91,10 +121,10 @@ export default function CoachingPage() {
 
   const { portfolio, patterns, scores, tips, llmAvailable, model } = data;
   const hasData = portfolio?.hasData;
-  const summary = portfolio?.summary || {};
+  const summary: Partial<PortfolioSummary> = (portfolio?.hasData && portfolio.summary) || {};
   const scoreData = scores?.hasData ? scores : null;
-  const warningPatterns = patterns.filter((p: any) => p.severity === "danger" || p.severity === "warning");
-  const positivePatterns = patterns.filter((p: any) => p.severity === "positive");
+  const warningPatterns = patterns.filter((p) => p.severity === "danger" || p.severity === "warning");
+  const positivePatterns = patterns.filter((p) => p.severity === "positive");
 
   return (
     <div className="app-shell">
@@ -146,12 +176,12 @@ export default function CoachingPage() {
                     <StatCard
                       label="Win Rate"
                       value={`${summary.winRate}%`}
-                      positive={summary.winRate > 50}
+                      positive={summary.winRate !== undefined && summary.winRate > 50}
                     />
                     <StatCard
                       label="Return"
-                      value={`${summary.totalReturnPct >= 0 ? "+" : ""}${summary.totalReturnPct}%`}
-                      positive={summary.totalReturnPct >= 0}
+                      value={`${summary.totalReturnPct !== undefined && summary.totalReturnPct >= 0 ? "+" : ""}${summary.totalReturnPct}%`}
+                      positive={summary.totalReturnPct !== undefined && summary.totalReturnPct >= 0}
                       signed
                     />
                     <StatCard
@@ -167,7 +197,7 @@ export default function CoachingPage() {
                         Areas to watch
                       </h3>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                        {warningPatterns.slice(0, 4).map((p: any) => (
+                        {warningPatterns.slice(0, 4).map((p) => (
                           <PatternCard key={p.id} pattern={p} />
                         ))}
                       </div>
@@ -181,7 +211,7 @@ export default function CoachingPage() {
                         What you’re doing well
                       </h3>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                        {positivePatterns.map((p: any) => (
+                        {positivePatterns.map((p) => (
                           <PatternCard key={p.id} pattern={p} />
                         ))}
                       </div>
@@ -195,7 +225,7 @@ export default function CoachingPage() {
                         Top recommendations
                       </h3>
                       <div className="flex flex-col gap-2">
-                        {tips.slice(0, 3).map((tip: any) => (
+                        {tips.slice(0, 3).map((tip) => (
                           <TipCard key={tip.id} tip={tip} />
                         ))}
                       </div>
@@ -230,12 +260,12 @@ export default function CoachingPage() {
                       </h3>
                     </div>
                     <div className="panel-body flex flex-col gap-2.5">
-                      <SummaryRow label="Net Worth" value={`$${summary.netWorth?.toLocaleString()}`} />
-                      <SummaryRow label="Realized P&L" value={`$${summary.realizedPnl?.toLocaleString()}`}
-                        positive={summary.realizedPnl >= 0} />
+                      <SummaryRow label="Net Worth" value={formatCurrency(summary.netWorth ?? 0)} />
+                      <SummaryRow label="Realized P&L" value={formatCurrency(summary.realizedPnl ?? 0)}
+                        positive={summary.realizedPnl !== undefined && summary.realizedPnl >= 0} />
                       <SummaryRow label="Trades/Week" value={String(summary.tradesPerWeek)} />
                       <SummaryRow label="Holdings" value={String(summary.holdingsCount)} />
-                      <SummaryRow label="Avg Trade Size" value={`$${summary.avgTradeSize?.toLocaleString()}`} />
+                      <SummaryRow label="Avg Trade Size" value={formatCurrency(summary.avgTradeSize ?? 0)} />
                     </div>
                   </section>
 
@@ -249,9 +279,9 @@ export default function CoachingPage() {
                       </div>
                       <div className="panel-body flex flex-col gap-3">
                         {Object.entries(portfolio.concentration.breakdown)
-                          .sort(([, a]: any, [, b]: any) => b - a)
+                          .sort(([, a], [, b]) => b - a)
                           .slice(0, 5)
-                          .map(([sym, pct]: any) => (
+                          .map(([sym, pct]) => (
                             <div key={sym} className="flex flex-col gap-1">
                               <div className="flex justify-between text-xs">
                                 <span className="ticker">{sym}</span>
@@ -288,7 +318,7 @@ export default function CoachingPage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {patterns.map((p: any) => (
+                    {patterns.map((p) => (
                       <PatternCard key={p.id} pattern={p} />
                     ))}
                   </div>
@@ -299,7 +329,7 @@ export default function CoachingPage() {
             {/* ── Tips Tab ── */}
             {tab === "tips" && (
               <div className="flex flex-col gap-3 max-w-3xl">
-                {tips.map((tip: any) => (
+                {tips.map((tip) => (
                   <TipCard key={tip.id} tip={tip} />
                 ))}
               </div>

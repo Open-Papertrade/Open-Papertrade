@@ -14,11 +14,12 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   SGD: 'S$',
 };
 
-// Exchange rates relative to USD
+// Units of each currency per US dollar. These are fallbacks, used only until the
+// live rates arrive from the backend (see setExchangeRates).
 export const EXCHANGE_RATES: Record<string, number> = {
   USD: 1.0,
-  EUR: 1.09,      // EUR is typically stronger
-  GBP: 1.27,      // GBP is typically stronger
+  EUR: 0.92,      // Euro
+  GBP: 0.79,      // British Pound
   INR: 83.50,     // Indian Rupee
   JPY: 148.75,    // Japanese Yen
   CAD: 1.38,      // Canadian Dollar
@@ -41,6 +42,15 @@ const CURRENCY_LOCALES: Record<string, string> = {
   CNY: 'zh-CN',
   SGD: 'en-SG',
 };
+
+// Replace the fallback rates with the backend's live ones, so the app converts
+// at the same rates the server uses.
+export function setExchangeRates(rates: Record<string, number>) {
+  for (const [code, rate] of Object.entries(rates)) {
+    if (typeof rate === 'number' && rate > 0) EXCHANGE_RATES[code.toUpperCase()] = rate;
+  }
+  EXCHANGE_RATES.USD = 1.0;
+}
 
 export interface CurrencyConfig {
   code: string;
