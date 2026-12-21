@@ -59,10 +59,16 @@ Provider health and market open/close.
 Fetch/update your profile.
 
 ### `GET /users/settings/`, `PATCH /users/settings/`
-User preferences (currency, market, theme).
+User preferences (currency, market, theme). Changing `display.currency` converts the account's cash to the new currency at the current rate, the same as `POST /users/currency/`.
+
+### `GET /users/currency/`, `POST /users/currency/`
+`GET` lists the supported currencies and current exchange rates. `POST {"currency": "INR"}` switches the currency the account's cash is held in and converts buying power, the starting balance, money set aside for limit orders and copy-trading allocations. Returns the new `buyingPower` and `initialBalance`. 400 for a currency with no exchange rate.
+
+### `GET /users/exchange-rates/`
+The exchange rates the server converts with, as units of each currency per US dollar.
 
 ### `GET /users/stats/`
-Aggregate stats (return, win rate, XP, rank).
+Aggregate stats (return, win rate, XP, rank). Money figures are in the account's currency.
 
 ### `GET /users/achievements/`
 Your unlocked achievements.
@@ -72,20 +78,25 @@ Your unlocked achievements.
 ### `GET /users/holdings/`
 Current portfolio holdings.
 
-### `GET /users/trades/`
-Trade history.
+### `GET /users/trades/?limit=50&offset=0`
+Trade history, newest first. `limit` defaults to 50 and is capped at 1000; page with `offset`. Each trade has `price`, `total` and `currency` in the stock's currency, plus `settledAmount` and `settledCurrency`: what the account paid or received in its own currency (`null` on trades made before conversion existed).
 
 ### `POST /users/trades/execute/`
-Place a trade. Body: `{"symbol": "AAPL", "quantity": 10, "side": "buy", "order_type": "market"}`.
+Place a market order. Body: `{"symbol": "AAPL", "type": "BUY", "shares": 10}`. The server fills it at a live quote it fetches; any `price` in the body is ignored. Refused with 400 outside the symbol's market hours.
+
+A stock priced in another currency is converted at the current rate before it is charged to buying power. A refusal returns `{"error", "code"}` and, for `insufficient_buying_power`, also `cost`, `buyingPower` and `currency` in the account's currency. Other codes include `unsupported_currency` (no exchange rate for the stock's currency). Market indices can't be bought.
 
 ### `GET /users/watchlist/`, `POST /users/watchlist/`
 Watchlist management.
 
 ### `GET /users/alerts/`, `POST /users/alerts/`
-Price alerts.
+Price alerts. Create with `{"symbol": "AAPL", "condition": "above", "targetPrice": 200}`. Triggered alerts carry `triggered`, `triggeredAt` and `triggeredPrice`.
+
+### `PATCH /users/alerts/?id=<id>`, `DELETE /users/alerts/?id=<id>`
+Turn an alert on or off with `{"enabled": true}` (turning it on re-arms a triggered alert), or delete it.
 
 ### `POST /users/reset/`
-Reset your virtual portfolio to starting state.
+Reset your virtual portfolio to starting state. Trades, holdings, limit orders and copy-trading relationships are cleared, and returns are measured from the reset onwards.
 
 ## AI Coach
 
