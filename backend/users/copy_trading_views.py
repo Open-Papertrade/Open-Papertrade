@@ -5,6 +5,7 @@ API views for copy trading and social follow features.
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db import transaction
 from django.utils import timezone
 from django.db.models import Count, Sum
 from rest_framework.views import APIView
@@ -18,6 +19,7 @@ from .models import (
 from .copy_trading_service import (
     mirror_portfolio, process_pending_copy_trades, get_copy_performance,
 )
+from .trading import CENT, parse_price, to_decimal
 
 
 # Agent accounts trade over the API and their trades are never copied, so following,
@@ -132,20 +134,31 @@ class StartCopyTradingView(APIView):
         if CopyRelationship.objects.filter(copier=leader, leader=user, status=CopyRelationship.ACTIVE).exists():
             return Response({'error': 'Circular copy trading is not allowed'}, status=status.HTTP_400_BAD_REQUEST)
 
-        allocated = Decimal(str(request.data.get('allocatedFunds', 0)))
-        if allocated <= 0:
+        allocated = parse_price(request.data.get('allocatedFunds'))
+        if allocated is None:
             return Response({'error': 'allocatedFunds must be positive'}, status=status.HTTP_400_BAD_REQUEST)
-        if allocated > user.buying_power:
-            return Response({'error': 'Insufficient buying power'}, status=status.HTTP_400_BAD_REQUEST)
+        allocated = allocated.quantize(CENT)
 
         delay = request.data.get('tradeDelay', 'NONE')
+        if delay not in DELAY_MAP:
+            return Response({'error': 'tradeDelay must be NONE, 1H, 6H or 24H'}, status=status.HTTP_400_BAD_REQUEST)
         proportional = request.data.get('proportionalSizing', True)
-        max_pct = Decimal(str(request.data.get('maxTradePercent', 25)))
+        max_pct = to_decimal(request.data.get('maxTradePercent', 25))
+        if max_pct is None or not (0 < max_pct <= 100):
+            return Response({'error': 'maxTradePercent must be between 0 and 100'}, status=status.HTTP_400_BAD_REQUEST)
         copy_sells = request.data.get('copySells', True)
 
-        rel, created = CopyRelationship.objects.get_or_create(
-            copier=user, leader=leader,
-            defaults={
+        with transaction.atomic():
+            user = UserProfile.objects.select_for_update().get(pk=user.pk)
+            rel = CopyRelationship.objects.select_for_update().filter(copier=user, leader=leader).first()
+            if rel is not None and rel.status == CopyRelationship.ACTIVE:
+                return Response({'error': 'Already copying this trader'}, status=status.HTTP_400_BAD_REQUEST)
+            # A paused relationship still holds its allocation; it comes back before the new one is set aside.
+            refund = rel.remaining_funds if rel is not None and rel.status == CopyRelationship.PAUSED else Decimal('0')
+            if allocated > user.buying_power + refund:
+                return Response({'error': 'Insufficient buying power'}, status=status.HTTP_400_BAD_REQUEST)
+
+            settings_ = {
                 'allocated_funds': allocated,
                 'remaining_funds': allocated,
                 'trade_delay': delay,
@@ -153,27 +166,21 @@ class StartCopyTradingView(APIView):
                 'max_trade_percent': max_pct,
                 'copy_sells': copy_sells,
             }
-        )
-        if not created:
-            if rel.status == CopyRelationship.ACTIVE:
-                return Response({'error': 'Already copying this trader'}, status=status.HTTP_400_BAD_REQUEST)
-            # Reactivate
-            rel.status = CopyRelationship.ACTIVE
-            rel.allocated_funds = allocated
-            rel.remaining_funds = allocated
-            rel.trade_delay = delay
-            rel.proportional_sizing = proportional
-            rel.max_trade_percent = max_pct
-            rel.copy_sells = copy_sells
-            rel.stopped_at = None
-            rel.save()
+            if rel is None:
+                rel = CopyRelationship.objects.create(copier=user, leader=leader, **settings_)
+            else:
+                for name, value in settings_.items():
+                    setattr(rel, name, value)
+                rel.status = CopyRelationship.ACTIVE
+                rel.stopped_at = None
+                rel.save()
 
-        # Ensure follow exists
-        TraderFollow.objects.get_or_create(follower=user, leader=leader)
+            # Ensure follow exists
+            TraderFollow.objects.get_or_create(follower=user, leader=leader)
 
-        # Deduct from buying power
-        user.buying_power -= allocated
-        user.save(update_fields=['buying_power'])
+            # Set the allocation aside: copied trades are paid from it, not from buying power.
+            user.buying_power += refund - allocated
+            user.save(update_fields=['buying_power', 'updated_at'])
 
         return Response({'relationship': rel.to_dict()}, status=status.HTTP_201_CREATED)
 
@@ -217,18 +224,26 @@ class StopCopyTradingView(APIView):
         except CopyRelationship.DoesNotExist:
             return Response({'error': 'Relationship not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        rel.status = CopyRelationship.STOPPED
-        rel.stopped_at = timezone.now()
-        rel.save()
+        with transaction.atomic():
+            rel = CopyRelationship.objects.select_for_update().get(pk=rel.pk)
+            if rel.status == CopyRelationship.STOPPED:
+                return Response({'error': 'Copy trading with this trader is already stopped'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            returned = rel.remaining_funds
+            rel.status = CopyRelationship.STOPPED
+            rel.stopped_at = timezone.now()
+            rel.remaining_funds = Decimal('0')
+            rel.save()
 
-        # Return remaining funds to buying power
-        if rel.remaining_funds > 0:
-            user.buying_power += rel.remaining_funds
-            user.save(update_fields=['buying_power'])
+            # Return what's left of the allocation to buying power
+            user = UserProfile.objects.select_for_update().get(pk=user.pk)
+            if returned > 0:
+                user.buying_power += returned
+                user.save(update_fields=['buying_power', 'updated_at'])
 
         return Response({
             'success': True,
-            'fundsReturned': float(rel.remaining_funds),
+            'fundsReturned': float(returned),
             'buyingPower': float(user.buying_power),
         })
 
@@ -248,11 +263,13 @@ class MirrorPortfolioView(APIView):
         if leader.id == user.id:
             return Response({'error': 'Cannot mirror yourself'}, status=status.HTTP_400_BAD_REQUEST)
 
-        allocated = Decimal(str(request.data.get('allocatedFunds', 0)))
-        delay = request.data.get('tradeDelay', 'NONE')
-
-        if allocated <= 0:
+        allocated = parse_price(request.data.get('allocatedFunds'))
+        if allocated is None:
             return Response({'error': 'allocatedFunds must be positive'}, status=status.HTTP_400_BAD_REQUEST)
+        allocated = allocated.quantize(CENT)
+        delay = request.data.get('tradeDelay', 'NONE')
+        if delay not in DELAY_MAP:
+            return Response({'error': 'tradeDelay must be NONE, 1H, 6H or 24H'}, status=status.HTTP_400_BAD_REQUEST)
 
         result = mirror_portfolio(user, leader, allocated, delay)
 
