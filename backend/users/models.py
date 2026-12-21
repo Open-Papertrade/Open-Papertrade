@@ -345,6 +345,10 @@ class Trade(models.Model):
     price = models.DecimalField(max_digits=20, decimal_places=6)
     total = models.DecimalField(max_digits=20, decimal_places=2)
     currency = models.CharField(max_length=3, default='USD', help_text='Currency the price/total are denominated in')
+    # What the trade moved in the account's own currency: `total` converted at the
+    # rate when it filled. Empty on trades made before conversion existed.
+    settled_amount = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
+    settled_currency = models.CharField(max_length=3, blank=True, default='')
 
     executed_at = models.DateTimeField(default=timezone.now)
 
@@ -362,6 +366,8 @@ class Trade(models.Model):
             "price": float(self.price),
             "total": float(self.total),
             "currency": self.currency,
+            "settledAmount": float(self.settled_amount) if self.settled_amount is not None else None,
+            "settledCurrency": self.settled_currency or None,
             "executedAt": self.executed_at.isoformat(),
         }
 
@@ -411,6 +417,9 @@ class PriceAlert(models.Model):
     target_price = models.DecimalField(max_digits=20, decimal_places=6)
     enabled = models.BooleanField(default=True)
     triggered = models.BooleanField(default=False)
+    triggered_at = models.DateTimeField(null=True, blank=True, help_text='When the worker saw the price cross the target.')
+    triggered_price = models.DecimalField(max_digits=20, decimal_places=6, null=True, blank=True,
+                                          help_text='The price that crossed the target.')
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -424,6 +433,8 @@ class PriceAlert(models.Model):
             "targetPrice": float(self.target_price),
             "enabled": self.enabled,
             "triggered": self.triggered,
+            "triggeredAt": self.triggered_at.isoformat() if self.triggered_at else None,
+            "triggeredPrice": float(self.triggered_price) if self.triggered_price is not None else None,
         }
 
 
@@ -477,6 +488,9 @@ class LimitOrder(models.Model):
     shares = models.DecimalField(max_digits=20, decimal_places=8)
     limit_price = models.DecimalField(max_digits=20, decimal_places=6)
     currency = models.CharField(max_length=3, default='USD')
+    # Buying power set aside for a pending BUY, in the account's currency. Empty on
+    # SELL orders and on orders placed before conversion existed.
+    reserved_amount = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
     status = models.CharField(max_length=10, default='PENDING', choices=[
         ('PENDING', 'Pending'), ('FILLED', 'Filled'),
         ('CANCELLED', 'Cancelled'), ('EXPIRED', 'Expired'),
@@ -502,10 +516,69 @@ class LimitOrder(models.Model):
             "shares": float(self.shares),
             "price": float(self.limit_price),
             "currency": self.currency,
+            "reservedAmount": float(self.reserved_amount) if self.reserved_amount is not None else None,
             "status": self.status,
             "createdAt": self.created_at.isoformat(),
             "filledAt": self.filled_at.isoformat() if self.filled_at else None,
             "expiresAt": self.expires_at.isoformat() if self.expires_at else None,
+        }
+
+
+class PortfolioSnapshot(models.Model):
+    """One account's value at the end of a day, taken by the background worker.
+
+    Amounts are in the account's currency (UserSettings.currency), like buying
+    power. `contributed` is the starting balance plus transfers received minus
+    transfers sent, so the return excludes money moved between friends.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='snapshots')
+    date = models.DateField(help_text='The day this snapshot closes (New York date).')
+    currency = models.CharField(max_length=3, default='USD')
+    cash = models.DecimalField(max_digits=20, decimal_places=2, help_text='Buying power.')
+    reserved = models.DecimalField(max_digits=20, decimal_places=2, default=0,
+                                   help_text='Set aside for pending BUY limit orders.')
+    allocated = models.DecimalField(max_digits=20, decimal_places=2, default=0,
+                                    help_text='Set aside for copy trading.')
+    holdings_value = models.DecimalField(max_digits=20, decimal_places=2,
+                                         help_text='Holdings at market prices, converted to the account currency.')
+    cost_basis = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    total_value = models.DecimalField(max_digits=20, decimal_places=2)
+    contributed = models.DecimalField(max_digits=20, decimal_places=2)
+    prices_missing = models.JSONField(default=list, blank=True,
+                                      help_text='Symbols valued at cost because no price was available.')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'portfolio_snapshots'
+        ordering = ['-date']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'date'], name='one_snapshot_per_user_per_day'),
+        ]
+        indexes = [models.Index(fields=['date'])]
+
+    def __str__(self):
+        return f"{self.user.username} {self.date}: {self.total_value} {self.currency}"
+
+    @property
+    def return_pct(self) -> float:
+        if self.contributed <= 0:
+            return 0.0
+        return float((self.total_value - self.contributed) / self.contributed * 100)
+
+    def to_dict(self):
+        return {
+            "date": self.date.isoformat(),
+            "currency": self.currency,
+            "cash": float(self.cash),
+            "reserved": float(self.reserved),
+            "allocated": float(self.allocated),
+            "holdingsValue": float(self.holdings_value),
+            "costBasis": float(self.cost_basis),
+            "totalValue": float(self.total_value),
+            "contributed": float(self.contributed),
+            "returnPct": round(self.return_pct, 2),
+            "pricesMissing": self.prices_missing,
         }
 
 
