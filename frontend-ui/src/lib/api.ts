@@ -142,6 +142,14 @@ export interface RankInfo {
   } | null;
 }
 
+/** Where the server's exchange rates come from. Money moves between currencies only when `trusted`. */
+export interface RateSource {
+  source: string;
+  label: string;
+  asOf: string | null;
+  trusted: boolean;
+}
+
 export interface LeaderboardEntry {
   position: number;
   userId: string;
@@ -155,7 +163,11 @@ export interface LeaderboardEntry {
   portfolioReturn: number;
   realizedProfit: number;
   totalTrades: number;
-  winRate: number;
+  /** Sells so far; a win rate needs at least one. */
+  closedTrades: number;
+  /** Share of sells that made money, or null before the first sell. */
+  winRate: number | null;
+  isDemo: boolean;
   isCurrentUser: boolean;
 }
 
@@ -168,6 +180,7 @@ export interface PublicProfile {
   rank: string;
   xp: number;
   plan: string;
+  isDemo: boolean;
   market: string;
   currency: string;
   initialBalance: number;
@@ -181,7 +194,8 @@ export interface PublicProfile {
   portfolioReturn: number;
   realizedProfit: number;
   totalTrades: number;
-  winRate: number;
+  closedTrades: number;
+  winRate: number | null;
   memberSince: string;
   achievements: Achievement[];
 }
@@ -190,14 +204,27 @@ export interface PublicProfile {
 export interface TraderFollow {
   id: string;
   follower: { id: string; username: string; name: string; avatarUrl: string | null };
-  leader: { id: string; username: string; name: string; avatarUrl: string | null };
+  leader: { id: string; username: string; name: string; avatarUrl: string | null; isDemo?: boolean };
   feedDelay: string;
   createdAt: string;
+}
+
+/** How far an account is from ranking on the global leaderboard. */
+export interface LeaderboardProgress {
+  trades: number;
+  tradesNeeded: number;
+  days: number;
+  daysNeeded: number;
+  qualified: boolean;
 }
 
 export interface LeaderboardResponse {
   leaderboard: LeaderboardEntry[];
   totalTraders: number;
+  /** Trades and days an account needs before it ranks on the global list. */
+  minimums?: { trades: number; days: number };
+  /** The signed-in person's progress towards those; null for visitors and on the friends list. */
+  myProgress?: LeaderboardProgress | null;
 }
 
 export interface UserStats {
@@ -206,7 +233,8 @@ export interface UserStats {
   buyingPower: number;
   initialBalance: number;
   holdingsCount: number;
-  winRate: number;
+  winRate: number | null;
+  closedTrades: number;
   memberSince: string;
   rank: RankInfo;
 }
@@ -371,7 +399,7 @@ export interface FriendInfo {
   portfolioReturn?: number;
   realizedProfit?: number;
   totalTrades?: number;
-  winRate?: number;
+  winRate?: number | null;
   createdAt?: string;
 }
 
@@ -1136,7 +1164,7 @@ class UserAPI {
   /**
    * Get exchange rates from backend
    */
-  async getExchangeRates(): Promise<{ rates: Record<string, number>; status: { cached: boolean; is_fallback: boolean } }> {
+  async getExchangeRates(): Promise<{ rates: Record<string, number>; status: { cached: boolean; is_fallback: boolean }; source?: RateSource }> {
     return this.fetch('/users/exchange-rates/');
   }
 

@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 
 const features = [
   "$100,000 virtual capital to start",
-  "Real-time market data",
+  "Stock and crypto prices from Yahoo Finance (some exchanges are delayed)",
   "Track performance analytics",
   "No credit card required",
 ];

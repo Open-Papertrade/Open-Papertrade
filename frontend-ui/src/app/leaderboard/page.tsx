@@ -8,8 +8,8 @@ import {
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import { usePortfolio } from "@/context/PortfolioContext";
-import { userAPI, type LeaderboardEntry, type UserStats, API_HOST } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { userAPI, type LeaderboardEntry, type LeaderboardResponse, type UserStats, API_HOST } from "@/lib/api";
+import { formatCurrency, formatWinRate } from "@/lib/utils";
 
 type SortOption = 'portfolio_return' | 'realized_profit' | 'total_trades' | 'win_rate' | 'xp';
 
@@ -34,10 +34,14 @@ export default function LeaderboardPage() {
   const [scope, setScope] = useState<'global' | 'friends'>('global');
   const [isLoading, setIsLoading] = useState(true);
   const [stats, setStats] = useState<UserStats | null>(null);
+  const [minimums, setMinimums] = useState<LeaderboardResponse['minimums']>();
+  const [progress, setProgress] = useState<LeaderboardResponse['myProgress']>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const fetchLeaderboard = useCallback(
     async (sort: SortOption, currentScope: 'global' | 'friends') => {
       setIsLoading(true);
+      setLoadError(false);
       try {
         const leaderboardPromise = currentScope === 'friends'
           ? userAPI.getFriendsLeaderboard(sort, 100)
@@ -48,9 +52,13 @@ export default function LeaderboardPage() {
         ]);
         setLeaderboard(leaderboardRes.leaderboard);
         setTotalTraders(leaderboardRes.totalTraders);
+        setMinimums(leaderboardRes.minimums);
+        setProgress(leaderboardRes.myProgress ?? null);
         setStats(statsRes);
       } catch (err) {
         console.error("Failed to fetch leaderboard:", err);
+        setLeaderboard([]);
+        setLoadError(true);
       } finally {
         setIsLoading(false);
       }
@@ -120,9 +128,17 @@ export default function LeaderboardPage() {
                     : undefined
                 }
               />
-              <StatTile label="Win Rate" value={`${stats.winRate}%`} />
+              <StatTile label="Win Rate" value={formatWinRate(stats.winRate)} />
               <StatTile label="Trades" value={String(stats.totalTrades)} />
             </div>
+            {scope === 'global' && progress && !progress.qualified && (
+              <p className="px-6 py-3 border-t border-rule text-sm text-ink-2">
+                You&apos;ll appear on the global list once you&apos;ve made {progress.tradesNeeded} trades
+                and your first trade is {progress.daysNeeded} days old. So far:{' '}
+                <span className="tabular-nums">{Math.min(progress.trades, progress.tradesNeeded)} of {progress.tradesNeeded}</span> trades,{' '}
+                <span className="tabular-nums">{Math.min(progress.days, progress.daysNeeded)} of {progress.daysNeeded}</span> days.
+              </p>
+            )}
           </section>
         )}
 
@@ -168,8 +184,21 @@ export default function LeaderboardPage() {
           </div>
         )}
 
+        {/* ── Load error ─────────────────────────────────────────────── */}
+        {!isLoading && loadError && (
+          <div className="panel">
+            <div className="empty py-16" role="alert">
+              <span className="empty-title">The leaderboard didn&apos;t load.</span>
+              <span>Check your connection, then try again.</span>
+              <button type="button" className="btn btn-secondary mt-2" onClick={() => fetchLeaderboard(sortBy, scope)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ── Empty state ────────────────────────────────────────────── */}
-        {!isLoading && leaderboard.length === 0 && (
+        {!isLoading && !loadError && leaderboard.length === 0 && (
           <div className="panel">
             <div className="empty py-16">
               {scope === 'friends' ? (
@@ -186,7 +215,12 @@ export default function LeaderboardPage() {
               ) : (
                 <>
                   <Trophy size={28} aria-hidden="true" className="text-muted mb-1" />
-                  <span className="empty-title">No traders yet. Be the first!</span>
+                  <span className="empty-title">No one has qualified yet.</span>
+                  {minimums && (
+                    <span>
+                      Traders appear here after {minimums.trades} trades, once their first trade is {minimums.days} days old.
+                    </span>
+                  )}
                 </>
               )}
             </div>
@@ -238,7 +272,9 @@ export default function LeaderboardPage() {
         {!isLoading && leaderboard.length > 0 && (
           <div className="text-center pb-6">
             <span className="text-xs tabular-nums text-muted">
-              Showing all {leaderboard.length} of {totalTraders} traders
+              Showing {leaderboard.length} of {totalTraders} traders
+              {scope === 'global' && minimums && minimums.trades + minimums.days > 0 &&
+                `, each with at least ${minimums.trades} trades over ${minimums.days} days`}
             </span>
           </div>
         )}
@@ -331,7 +367,7 @@ function PodiumCard({
     sortBy === 'portfolio_return' ? `${entry.portfolioReturn >= 0 ? '+' : ''}${entry.portfolioReturn}%` :
     sortBy === 'realized_profit' ? formatCurrency(entry.realizedProfit, false, { sourceCurrency: "USD" }) :
     sortBy === 'total_trades' ? `${entry.totalTrades} trades` :
-    sortBy === 'win_rate' ? `${entry.winRate}% wins` :
+    sortBy === 'win_rate' ? (entry.winRate === null ? 'No sells yet' : `${entry.winRate}% wins`) :
     `${entry.xp.toLocaleString()} XP`;
 
   // Signed figures carry up/down; counts and rates stay ink.
@@ -370,6 +406,7 @@ function PodiumCard({
                 <span className="text-sm font-semibold text-ink truncate">
                   {entry.name}
                 </span>
+                {entry.isDemo && <span className="tag shrink-0">Demo</span>}
                 {entry.isCurrentUser && (
                   <span className="tag tag-accent shrink-0">
                     You
@@ -398,7 +435,7 @@ function PodiumCard({
           {/* Secondary metrics row */}
           <div className="mt-3 pt-3 border-t border-rule grid grid-cols-3 gap-1">
             <MiniMetric label="Trades" value={String(entry.totalTrades)} />
-            <MiniMetric label="Win" value={`${entry.winRate}%`} />
+            <MiniMetric label="Win" value={formatWinRate(entry.winRate, "—")} />
             <MiniMetric label="XP" value={entry.xp.toLocaleString()} />
           </div>
         </div>
@@ -454,6 +491,7 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
             <span className="text-sm font-medium text-ink truncate">
               {entry.name}
             </span>
+            {entry.isDemo && <span className="tag shrink-0">Demo</span>}
             {entry.isCurrentUser && (
               <span className="tag tag-accent shrink-0">
                 You
@@ -503,7 +541,9 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry; sortBy: SortOption }) {
 
       {/* Win Rate */}
       <div className="text-center">
-        <span className="text-sm tabular-nums text-ink">{entry.winRate}%</span>
+        <span className="text-sm tabular-nums text-ink" title={entry.winRate === null ? "No sells yet" : undefined}>
+          {formatWinRate(entry.winRate, "—")}
+        </span>
       </div>
     </Link>
   );

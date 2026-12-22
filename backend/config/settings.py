@@ -220,6 +220,13 @@ else:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
                           'LOCATION': _cache_dir, 'OPTIONS': {'MAX_ENTRIES': 5000}}}
 
+# The global leaderboard ranks an account once it has made this many trades and its
+# first trade is this many days old. Friends' leaderboards show everyone.
+LEADERBOARD_MIN_TRADES = int(os.getenv('LEADERBOARD_MIN_TRADES', '5'))
+LEADERBOARD_MIN_DAYS = int(os.getenv('LEADERBOARD_MIN_DAYS', '7'))
+# Accounts made by the seed_demo_* commands are left off the leaderboard unless this is on.
+SHOW_DEMO_ACCOUNTS = os.getenv('SHOW_DEMO_ACCOUNTS', 'False').lower() == 'true'
+
 # Signing in: after this many wrong passwords or codes for one account (or from one
 # address) within LOGIN_LOCKOUT_SECONDS, further attempts are refused until it passes.
 LOGIN_MAX_FAILURES = int(os.getenv('LOGIN_MAX_FAILURES', '5'))

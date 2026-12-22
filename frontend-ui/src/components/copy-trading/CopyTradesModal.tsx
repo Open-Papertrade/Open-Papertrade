@@ -7,7 +7,7 @@ import {
 import { userAPI, type PublicProfile } from "@/lib/api";
 import { usePortfolio } from "@/context/PortfolioContext";
 import { useToast } from "@/components/Toast";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatWinRate, getCurrentCurrency } from "@/lib/utils";
 
 interface Props {
   open: boolean;
@@ -132,7 +132,7 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
           <div className="mt-5 well grid grid-cols-3 divide-x divide-rule">
             <StatMini label="Return" value={`${trader.portfolioReturn >= 0 ? "+" : ""}${trader.portfolioReturn}%`}
                       accent={trader.portfolioReturn >= 0 ? "green" : "red"} />
-            <StatMini label="Win rate" value={`${trader.winRate}%`} />
+            <StatMini label="Win rate" value={formatWinRate(trader.winRate, "—")} />
             <StatMini label="Trades" value={String(trader.totalTrades)} />
           </div>
 
@@ -149,7 +149,7 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
               </span>
             </div>
             <div className="relative">
-              <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 tabular-nums text-muted text-sm">$</span>
+              <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 tabular-nums text-muted text-sm">{getCurrentCurrency().symbol}</span>
               <input
                 id="copy-allocation"
                 type="text"
@@ -182,7 +182,7 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
                   aria-pressed={allocated === p}
                   className={`seg-item tabular-nums disabled:opacity-40 ${allocated === p ? "is-active" : ""}`}
                 >
-                  ${p.toLocaleString()}
+                  {formatCurrency(p)}
                 </button>
               ))}
             </div>

@@ -298,7 +298,8 @@ def get_copy_performance(copier: UserProfile) -> dict:
             try:
                 manual_pnl += profit * fx.rate(sell.currency, copier_currency)
             except fx.FxUnavailable:
-                manual_pnl += profit
+                # Adding it unconverted would mix currencies; leave it out and say so in the log.
+                logger.warning('copy stats: no rate for %s; sell %s left out of manual P&L', sell.currency, sell.pk)
 
     return {
         'copyTradesCount': copy_trades_count,

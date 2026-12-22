@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import { userAPI, API_HOST, type PublicProfile, type Achievement, type FriendshipStatus } from "@/lib/api";
-import { formatCurrency, CURRENCY_SYMBOLS } from "@/lib/utils";
+import { formatCurrency, CURRENCY_SYMBOLS, formatWinRate } from "@/lib/utils";
 import CopyTradesModal from "@/components/copy-trading/CopyTradesModal";
 import { usePortfolio } from "@/context/PortfolioContext";
 import { useToast } from "@/components/Toast";
@@ -233,6 +233,12 @@ export default function PublicProfilePage() {
               <h1 className="page-title">
                 {profile.name}
               </h1>
+              {profile.isDemo && (
+                <p className="text-sm text-ink-2 mt-1">
+                  <span className="tag mr-1.5">Demo account</span>
+                  Made to show the app off. Its trades are seeded, not a real person&apos;s.
+                </p>
+              )}
               <p className="text-sm text-muted mt-0.5">
                 @{profile.username}
               </p>
@@ -392,7 +398,7 @@ export default function PublicProfilePage() {
           <div className="stat">
             <span className="label">Win Rate</span>
             <span className="figure-lg">
-              {profile.winRate}%
+              {formatWinRate(profile.winRate)}
             </span>
           </div>
 

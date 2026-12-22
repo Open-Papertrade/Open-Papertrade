@@ -5,6 +5,7 @@
  * (var(--color-*), var(--font-*)); modern-screenshot inlines computed styles, so they resolve in the export.
  */
 import type { CSSProperties } from "react";
+import { formatWinRate } from "@/lib/utils";
 
 export interface WrappedReportProps {
   year: number;
@@ -16,7 +17,7 @@ export interface WrappedReportProps {
   totalTrades: number;
   totalProfit: string;
   totalProfitPositive: boolean;
-  winRate: number;
+  winRate: number | null;
   stocksTraded: number;
   bestTicker: string;
   bestTradeCount: number;
@@ -103,7 +104,7 @@ export default function WrappedReport({
             <StatCard value={totalProfit} label="Total Profit" valueColor={totalProfitPositive ? S.up : S.down} />
           </div>
           <div style={{ display: "flex", gap: 16, width: "100%" }}>
-            <StatCard value={`${winRate}%`} label="Win Rate" />
+            <StatCard value={formatWinRate(winRate)} label="Win Rate" />
             <StatCard value={String(stocksTraded)} label="Stocks Traded" />
           </div>
 
