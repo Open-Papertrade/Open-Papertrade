@@ -10,7 +10,7 @@ Auth: most endpoints require the `access_token` cookie (issued on login). Public
 Create a new user account.
 
 ### `POST /auth/login/`
-Log in with email + password. Issues `access_token` and `refresh_token` cookies.
+Log in with email + password. Issues `access_token` and `refresh_token` cookies. With two-factor sign-in on, it returns a short-lived token that only `POST /auth/2fa/verify/` accepts; no other endpoint takes it. Too many wrong passwords for one account or from one address returns `429` with `{"error", "code": "locked", "retryAfter"}` and a `Retry-After` header (see `LOGIN_*` in the environment reference).
 
 ### `POST /auth/refresh/`
 Rotate the access token.
@@ -22,18 +22,18 @@ Clear the auth cookies.
 Current user profile.
 
 ### `POST /auth/verify-email/`
-Verify email via signed token.
+Verify email with the token from the email link. Only a hash of each link token is stored.
 
 ### `POST /auth/2fa/verify/`
-Verify a TOTP 2FA code during login.
+Verify a TOTP 2FA code during login. Each code works once, and wrong codes count towards the same lock as wrong passwords.
 
 ### `POST /auth/forgot-password/` + `POST /auth/reset-password/`
-Password reset flow.
+Password reset flow. The reset token is stored hashed and expires after an hour.
 
 ## Stocks & market data
 
 ### `GET /stocks/quote/<symbol>/`
-Real-time quote for a symbol.
+Quote for a symbol, from Yahoo Finance, cached for `STOCK_CACHE_TTL` seconds (some exchanges are delayed at the source).
 
 ### `POST /stocks/quotes/`
 Bulk quotes. Body: `{"symbols": ["AAPL", "NVDA", ...]}`.
@@ -50,13 +50,18 @@ Trending / most-active symbols.
 ### `GET /stocks/crypto/`
 Crypto quotes.
 
+### `GET /stocks/history/<symbol>/?range=1M`
+Price bars for `1D`, `1W`, `1M`, `6M`, `1Y` or `5Y`. `coverage` says whether the prices reach back far enough for the range: `{"complete": true}`, or for a recent listing `{"complete": false, "firstDate": "2026-10-28", "availableRanges": ["1D", "1W", "1M"]}`. The bars are still returned.
+
 ### `GET /stocks/status/`
-Provider health and market open/close.
+Provider health, market open/close and `cacheSeconds`.
+
+The old unauthenticated `POST /stocks/cache/clear/` endpoint has been removed; the cache expires by itself.
 
 ## Users — profile & settings
 
 ### `GET /users/profile/`, `PATCH /users/profile/`
-Fetch/update your profile.
+Fetch/update your profile. `GET` also returns `account`: `currency`, `reserved` (money set aside for limit orders), `allocated` (copy-trading allocations) and `contributed` (starting balance plus transfers received, minus transfers sent), which the app uses for account value and all-time return.
 
 ### `GET /users/settings/`, `PATCH /users/settings/`
 User preferences (currency, market, theme). Changing `display.currency` converts the account's cash to the new currency at the current rate, the same as `POST /users/currency/`.
@@ -65,10 +70,13 @@ User preferences (currency, market, theme). Changing `display.currency` converts
 `GET` lists the supported currencies and current exchange rates. `POST {"currency": "INR"}` switches the currency the account's cash is held in and converts buying power, the starting balance, money set aside for limit orders and copy-trading allocations. Returns the new `buyingPower` and `initialBalance`. 400 for a currency with no exchange rate.
 
 ### `GET /users/exchange-rates/`
-The exchange rates the server converts with, as units of each currency per US dollar.
+The exchange rates the server converts with, as units of each currency per US dollar, and `source`: `{"source", "label", "asOf", "trusted"}`. When `trusted` is false the rates are the built-in fallback, and trades and currency switches that need a conversion are refused with code `fx_unavailable` until a live source is back.
 
 ### `GET /users/stats/`
-Aggregate stats (return, win rate, XP, rank). Money figures are in the account's currency.
+Aggregate stats (return, win rate, XP, rank). Money figures are in the account's currency. `winRate` is `null` until the account has sold something; `closedTrades` is the number of sells it is based on.
+
+### `GET /users/leaderboard/?sort=portfolio_return&scope=global&limit=50`
+`sort` is `portfolio_return`, `realized_profit`, `total_trades`, `win_rate` or `xp`; `scope` is `global` or `friends`. The global board leaves out accounts below `minimums` (`{"trades", "days"}`) and, unless `SHOW_DEMO_ACCOUNTS` is on, seeded demo accounts. For a signed-in caller, `myProgress` says how far they are from qualifying. Entries carry `winRate` (or `null`), `closedTrades`, `isDemo` and `firstTradeAt`.
 
 ### `GET /users/achievements/`
 Your unlocked achievements.
@@ -84,7 +92,7 @@ Trade history, newest first. `limit` defaults to 50 and is capped at 1000; page 
 ### `POST /users/trades/execute/`
 Place a market order. Body: `{"symbol": "AAPL", "type": "BUY", "shares": 10}`. The server fills it at a live quote it fetches; any `price` in the body is ignored. Refused with 400 outside the symbol's market hours.
 
-A stock priced in another currency is converted at the current rate before it is charged to buying power. A refusal returns `{"error", "code"}` and, for `insufficient_buying_power`, also `cost`, `buyingPower` and `currency` in the account's currency. Other codes include `unsupported_currency` (no exchange rate for the stock's currency). Market indices can't be bought.
+A stock priced in another currency is converted at the current rate before it is charged to buying power. A refusal returns `{"error", "code"}` and, for `insufficient_buying_power`, also `cost`, `buyingPower` and `currency` in the account's currency. Other codes include `unsupported_currency` (no exchange rate for the stock's currency) and `fx_unavailable` (only the built-in fallback rates are available, so the trade waits for a live rate). Market indices can't be bought.
 
 ### `GET /users/watchlist/`, `POST /users/watchlist/`
 Watchlist management.
@@ -97,6 +105,20 @@ Turn an alert on or off with `{"enabled": true}` (turning it on re-arms a trigge
 
 ### `POST /users/reset/`
 Reset your virtual portfolio to starting state. Trades, holdings, limit orders and copy-trading relationships are cleared, and returns are measured from the reset onwards.
+
+## Model Signals
+
+### `GET /users/model/`, `PUT /users/model/`, `DELETE /users/model/`
+The AI model connected to the account, and the providers this server offers. `PUT` body: `{"provider": "openrouter", "model": "openai/gpt-4o-mini", "apiKey": "...", "baseUrl": "..."}`. Leave `apiKey` out to keep the saved key; `baseUrl` is only for local providers. The key is never returned: the response has `hasKey` and `keyHint` (its last four characters).
+
+### `POST /users/model/test/`
+Sends the connected model one short message. `{"ok": true, "reply": "ready"}`, or `502` with the reason.
+
+### `GET /users/signals/?symbol=AAPL&horizon=5`
+The latest stored answer for a symbol and horizon (`1`, `5` or `20` trading days). Asks the model nothing. Returns `signal` (or `null`), `connected`, `model`, `trackRecord` (`checked`, `right`, `waiting`) and `horizons`.
+
+### `POST /users/signals/`
+Asks the connected model. Body: `{"symbol": "AAPL", "horizon": 5, "refresh": false}`. An answer under 30 minutes old is returned again unless `refresh` is true. `signal` carries `buyChance`, `sellChance`, `confidence`, `reasons`, `baseRate`, `price`, `asOf`, and once checked `resolved`, `priceAfter`, `wentUp`, `calledIt`. Errors carry a `code`: `no_model`, `no_history`, `invalid` (400), `too_many` (429), `model_error`, `model_unavailable`, `unreadable_answer` (502).
 
 ## AI Coach
 

@@ -8,8 +8,9 @@ Complete reference of every configurable variable. Backend goes in `backend/.env
 
 | Variable | Description | Required |
 |---|---|---|
-| `DEBUG` | `True` in dev, `False` in prod | Yes |
-| `SECRET_KEY` | Django secret key — a long random string | Yes |
+| `DEBUG` | `True` for local development. Defaults to `False`, so a server that forgets to set it doesn't show debug pages. | For development |
+| `SECRET_KEY` | A long random string. Required when `DEBUG` is off: the server refuses to start with it missing or left as the example value. It signs logins and encrypts stored secrets (two-factor keys, model API keys). Generate one with `python -c "import secrets; print(secrets.token_urlsafe(50))"`. | Yes, in production |
+| `SECRET_KEY_FALLBACKS` | Earlier keys, comma-separated, kept after you change `SECRET_KEY` so stored secrets stay readable. Everyone has to sign in again after a change. | No |
 | `ALLOWED_HOSTS` | Comma-separated hostnames | Yes |
 | `CORS_ALLOWED_ORIGINS` | Frontend origin(s), comma-separated | Yes |
 
@@ -31,7 +32,41 @@ Complete reference of every configurable variable. Backend goes in `backend/.env
 
 | Variable | Description | Required |
 |---|---|---|
-| `FINNHUB_API_KEY` | Real-time market data ([finnhub.io](https://finnhub.io/)). Falls back to Yahoo Finance if absent. | No |
+| `FINNHUB_API_KEY` | Market open and closed status from [finnhub.io](https://finnhub.io/). Quotes, history and news come from Yahoo Finance either way. | No |
+| `STOCK_CACHE_TTL` | Seconds a price shown in the app is cached (default `60`). Orders always fetch a fresh quote. | No |
+| `OPEN_EXCHANGE_API_KEY` | Exchange rates from Open Exchange Rates. | No |
+| `EXCHANGERATE_API_KEY` | Exchange rates from ExchangeRate-API. | No |
+
+Without either key, rates come from the European Central Bank's daily reference rates (through Frankfurter, no key needed), then from rates set in the admin. If none of these can be reached, the app shows amounts at built-in rates but pauses cross-currency trades and currency switches until a live rate is back.
+
+### Cache
+
+Every process (web workers and the background worker) shares one cache for quotes, exchange rates, rate limits and failed sign-ins.
+
+| Variable | Description | Required |
+|---|---|---|
+| `REDIS_URL` | Use Redis, e.g. `redis://localhost:6379/0`. Needs the `redis` Python package (`pip install redis`). Best when the app runs on more than one server. | No |
+| `CACHE_DIR` | Folder for the file cache used with SQLite and no Redis. Defaults to a folder in the system temp directory. | No |
+
+With Postgres and no Redis, the cache is a table in the database (`django_cache`), created by `migrate`.
+
+### Sign-in protection
+
+| Variable | Description | Default |
+|---|---|---|
+| `LOGIN_MAX_FAILURES` | Wrong passwords or two-factor codes allowed for one account before it is locked for a while | `5` |
+| `LOGIN_MAX_FAILURES_PER_IP` | Wrong attempts allowed from one address, across accounts | `30` |
+| `LOGIN_LOCKOUT_SECONDS` | How long the lock lasts, and the window the failures are counted in | `900` |
+
+A locked sign-in gets HTTP 429 with a `Retry-After` header. The counts use the connecting address (`REMOTE_ADDR`); behind a proxy, make sure the proxy passes the real client address to the app.
+
+### Leaderboard
+
+| Variable | Description | Default |
+|---|---|---|
+| `LEADERBOARD_MIN_TRADES` | Trades an account needs before it appears on the global leaderboard | `5` |
+| `LEADERBOARD_MIN_DAYS` | Days since its first trade before it appears | `7` |
+| `SHOW_DEMO_ACCOUNTS` | Show the accounts made by `seed_demo_cast` and `seed_demo_user` (tagged "Demo") | `False` |
 
 ### SEC EDGAR (Filings feature)
 
@@ -90,6 +125,7 @@ Complete reference of every configurable variable. Backend goes in `backend/.env
 | `LOCAL_LLM_BASE_URL` | OpenAI-compat endpoint (LM Studio `:1234/v1`, vLLM `:8000/v1`, llama.cpp `:8080/v1`) | If `LLM_PROVIDER=local` |
 | `LOCAL_MODEL` | Model identifier the server expects | No |
 | `LOCAL_LLM_API_KEY` | Optional token if the local server requires it | No |
+| `ALLOW_LOCAL_MODELS` | `true` lets people connect a local model (Ollama, LM Studio) by address for [Model Signals](../features/model-signals.md). Always on when `DEBUG=True`. Leave it off on a shared server: the address is called from the server. | No |
 
 ### Filings feature — tuning
 
