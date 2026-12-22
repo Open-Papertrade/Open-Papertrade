@@ -2,7 +2,10 @@
 Django settings for paper-trading backend.
 """
 
+import hashlib
 import os
+import sys
+import tempfile
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
@@ -11,9 +14,26 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-dev-key')
+# Off unless asked for: a server started without its settings must not run in debug mode.
+DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'
 
-DEBUG = os.getenv('DEBUG', 'True').lower() == 'true'
+# Signs logins and encrypts stored secrets (model API keys, 2FA secrets), so it must be
+# set, and kept, on a real server. Development falls back to a fixed key.
+_PLACEHOLDER_KEYS = {'', 'django-insecure-dev-key', 'your-secret-key-change-in-production',
+                     'change-this-to-a-long-random-string', '<any-long-random-string>'}
+SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
+if SECRET_KEY in _PLACEHOLDER_KEYS:
+    if not DEBUG:
+        raise ValueError(
+            'SECRET_KEY must be set to a long random string when DEBUG=False. '
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(50))"'
+        )
+    SECRET_KEY = 'django-insecure-dev-key'
+
+# Earlier keys, comma-separated, kept after SECRET_KEY is changed so that secrets
+# encrypted with them (model API keys, 2FA secrets) can still be read. People will
+# have to sign in again: logins are signed with SECRET_KEY alone.
+SECRET_KEY_FALLBACKS = [k.strip() for k in os.getenv('SECRET_KEY_FALLBACKS', '').split(',') if k.strip()]
 
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
@@ -175,8 +195,36 @@ FINNHUB_API_KEY = os.getenv('FINNHUB_API_KEY', '')
 OPEN_EXCHANGE_API_KEY = os.getenv('OPEN_EXCHANGE_API_KEY', '')
 EXCHANGERATE_API_KEY = os.getenv('EXCHANGERATE_API_KEY', '')
 
-# Cache settings for stock prices (in seconds)
-STOCK_CACHE_TTL = 60  # 1 minute cache
+# Prices shown in the app are cached for this many seconds. Orders never use the
+# cache: every fill fetches a fresh quote.
+STOCK_CACHE_TTL = int(os.getenv('STOCK_CACHE_TTL', '60'))
+
+# One cache for every process (web workers and the background worker), so they share
+# quotes, exchange rates, rate limits and failed-login counts.
+#   REDIS_URL set        -> Redis (for several servers)
+#   otherwise, Postgres  -> a table in the database
+#   otherwise (SQLite)   -> files in a folder on this machine
+# Tests use a private in-memory cache.
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+_TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
+if _TESTING:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+elif REDIS_URL:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}}
+elif DATABASES['default']['ENGINE'].endswith('postgresql'):
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+                          'LOCATION': 'django_cache', 'OPTIONS': {'MAX_ENTRIES': 20000}}}
+else:
+    _cache_dir = os.getenv('CACHE_DIR') or os.path.join(
+        tempfile.gettempdir(), 'open-papertrade-cache-' + hashlib.sha256(str(BASE_DIR).encode()).hexdigest()[:12])
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+                          'LOCATION': _cache_dir, 'OPTIONS': {'MAX_ENTRIES': 5000}}}
+
+# Signing in: after this many wrong passwords or codes for one account (or from one
+# address) within LOGIN_LOCKOUT_SECONDS, further attempts are refused until it passes.
+LOGIN_MAX_FAILURES = int(os.getenv('LOGIN_MAX_FAILURES', '5'))
+LOGIN_MAX_FAILURES_PER_IP = int(os.getenv('LOGIN_MAX_FAILURES_PER_IP', '30'))
+LOGIN_LOCKOUT_SECONDS = int(os.getenv('LOGIN_LOCKOUT_SECONDS', '900'))
 
 # SEC filings / research analyst
 SEC_EDGAR_USER_AGENT = os.getenv(

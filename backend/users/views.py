@@ -3,9 +3,9 @@ User API views for paper trading app.
 """
 
 import uuid
+from datetime import datetime
 
-from django.shortcuts import get_object_or_404
-from django.db.models import Sum, Count, F
+from django.db.models import Sum, Count, F, Min
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
@@ -36,7 +36,11 @@ from .xp_service import get_rank_info
 from stocks.services import CurrencyExchangeService
 
 
-from rest_framework.exceptions import NotAuthenticated
+from django.http import Http404
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated
+from rest_framework_simplejwt.exceptions import TokenError
+
+from .authentication import CookieJWTAuthentication
 
 
 def get_user(request):
@@ -45,19 +49,24 @@ def get_user(request):
     if hasattr(request, 'user') and isinstance(request.user, UserProfile):
         return request.user
 
-    # Fall back to Authorization header (manual parse for non-DRF paths)
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header.startswith('Bearer '):
-        try:
-            from rest_framework_simplejwt.tokens import AccessToken
-            token = AccessToken(auth_header.split(' ')[1])
-            user_id = token.get('user_id')
-            if user_id:
-                return get_object_or_404(UserProfile, id=user_id)
-        except Exception:
-            pass
+    # Views that skip DRF authentication (public pages): read the cookie or the
+    # Authorization header the same way, including the refusal of 2FA-pending tokens.
+    try:
+        result = CookieJWTAuthentication().authenticate(request)
+    except (AuthenticationFailed, TokenError):
+        result = None
+    if result is not None:
+        return result[0]
 
     raise NotAuthenticated('Authentication required')
+
+
+def optional_user(request):
+    """The signed-in person, or None for a visitor. Unlike get_user, never raises for a missing login."""
+    try:
+        return get_user(request)
+    except (NotAuthenticated, Http404):
+        return None
 
 
 class UserProfileView(APIView):

@@ -138,7 +138,9 @@ def send_verification_email(user):
     settings = SiteSettings.load()
     token = generate_verification_token()
 
-    user.email_verification_token = token
+    # Only the token's hash is stored: the link in the email is the one usable copy.
+    from .crypto import hash_token
+    user.email_verification_token = hash_token(token)
     user.email_verification_sent_at = timezone.now()
     user.save(update_fields=['email_verification_token', 'email_verification_sent_at'])
 

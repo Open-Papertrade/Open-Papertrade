@@ -184,6 +184,9 @@ class UserProfile(models.Model):
     # Free-text label the developer picks: "gpt-4o", "claude-3-5-sonnet",
     # "my-custom-fine-tune". Used for grouping on the agent leaderboard.
     agent_model = models.CharField(max_length=100, blank=True, default='')
+    # Made by a seed command to show the app off. Labelled as such wherever other
+    # people see it, and left off the leaderboard unless SHOW_DEMO_ACCOUNTS is on.
+    is_demo = models.BooleanField(default=False)
 
     @property
     def is_authenticated(self):
@@ -659,7 +662,7 @@ class TraderFollow(models.Model):
         return {
             "id": str(self.id),
             "follower": {"id": str(self.follower_id), "username": self.follower.username, "name": self.follower.name, "avatarUrl": self.follower.avatar_url},
-            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url},
+            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url, "isDemo": self.leader.is_demo},
             "feedDelay": self.feed_delay,
             "createdAt": self.created_at.isoformat(),
         }
@@ -696,7 +699,7 @@ class CopyRelationship(models.Model):
         return {
             "id": str(self.id),
             "copier": {"id": str(self.copier_id), "username": self.copier.username, "name": self.copier.name},
-            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url},
+            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url, "isDemo": self.leader.is_demo},
             "status": self.status,
             "allocatedFunds": float(self.allocated_funds),
             "remainingFunds": float(self.remaining_funds),
@@ -1069,3 +1072,23 @@ class ModelSignal(models.Model):
             'wentUp': self.went_up,
             'calledIt': self.called_it,
         }
+
+
+class XpAward(models.Model):
+    """One grant of XP. (user, kind, key) is unique, so the same thing is never rewarded twice."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='xp_awards')
+    kind = models.CharField(max_length=30)          # trade, first_trade, profitable_sell, achievement, steady_month
+    key = models.CharField(max_length=100)          # what it was for: a trade, an achievement, a month
+    amount = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'xp_awards'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'kind', 'key'], name='one_xp_award_per_thing'),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} +{self.amount} {self.kind} {self.key}"

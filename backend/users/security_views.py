@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 
+from . import crypto, login_guard
 from .models import UserProfile, APIKey
 from .views import get_user
 from .email_service import generate_verification_token, send_password_reset_email
@@ -36,11 +37,17 @@ class ChangePasswordView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        account = str(user.id)
+        locked = login_guard.seconds_locked(request, account, scope='confirm')
+        if locked:
+            return login_guard.locked_response(locked)
         if not user.check_password(current_password):
+            login_guard.record_failure(request, account, scope='confirm')
             return Response(
                 {'error': 'Current password is incorrect'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        login_guard.clear(account, scope='confirm')
 
         if len(new_password) < 8:
             return Response(
@@ -100,7 +107,7 @@ class ForgotPasswordView(APIView):
         settings = SiteSettings.load()
 
         token = generate_verification_token()
-        user.password_reset_token = token
+        user.password_reset_token = crypto.hash_token(token)     # only the emailed link holds the token itself
         user.password_reset_sent_at = timezone.now()
         user.save(update_fields=['password_reset_token', 'password_reset_sent_at'])
 
@@ -141,7 +148,7 @@ class ResetPasswordView(APIView):
             )
 
         try:
-            user = UserProfile.objects.get(password_reset_token=token)
+            user = UserProfile.objects.get(password_reset_token=crypto.hash_token(token))
         except UserProfile.DoesNotExist:
             return Response(
                 {'error': 'Invalid or expired reset token'},
@@ -181,9 +188,9 @@ class TwoFactorSetupView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Generate TOTP secret
+        # Generate TOTP secret. It is stored encrypted; the person sees it once, here.
         secret = pyotp.random_base32()
-        user.totp_secret = secret
+        user.totp_secret = crypto.encrypt(secret, 'totp')
         user.save(update_fields=['totp_secret'])
 
         # Generate provisioning URI
@@ -225,7 +232,14 @@ class TwoFactorVerifyView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        totp = pyotp.TOTP(user.totp_secret)
+        try:
+            secret = crypto.decrypt(user.totp_secret, 'totp')
+        except crypto.SecretUnreadable:
+            return Response(
+                {'error': 'Please start 2FA setup again'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        totp = pyotp.TOTP(secret)
         if not totp.verify(code, valid_window=1):
             return Response(
                 {'error': 'Invalid verification code'},
@@ -261,11 +275,17 @@ class TwoFactorDisableView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        account = str(user.id)
+        locked = login_guard.seconds_locked(request, account, scope='confirm')
+        if locked:
+            return login_guard.locked_response(locked)
         if not user.check_password(password):
+            login_guard.record_failure(request, account, scope='confirm')
             return Response(
                 {'error': 'Incorrect password'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        login_guard.clear(account, scope='confirm')
 
         user.totp_secret = ''
         user.is_2fa_enabled = False
