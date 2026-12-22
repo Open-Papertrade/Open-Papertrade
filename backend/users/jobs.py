@@ -147,6 +147,14 @@ def take_portfolio_snapshots(now=None, force: bool = False) -> dict:
     return {'snapshots': created, 'date': day.isoformat()}
 
 
+def check_model_signals(now=None) -> dict:
+    """Check connected models' buy/sell answers against the real price once their days have passed."""
+    from .signals import resolve_signals
+
+    settled = resolve_signals(now=now)
+    return {'checked': settled} if settled else {}
+
+
 # name -> (function, seconds between runs)
 JOBS = {
     'fill_limit_orders': (fill_limit_orders, 60),
@@ -154,4 +162,5 @@ JOBS = {
     'process_copy_trades': (process_copy_trades, 60),
     'finalize_benchmark_runs': (finalize_benchmark_runs, 300),
     'take_portfolio_snapshots': (take_portfolio_snapshots, 900),
+    'check_model_signals': (check_model_signals, 3600),
 }

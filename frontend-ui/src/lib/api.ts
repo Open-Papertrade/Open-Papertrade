@@ -235,6 +235,64 @@ export interface Trade {
   executedAt: string;
 }
 
+/** A provider a person can connect their own AI model through. */
+export interface ModelProvider {
+  id: string;
+  name: string;
+  exampleModel: string;
+  /** Runs on the person's own machine: takes an address instead of a key. */
+  local: boolean;
+  defaultUrl: string;
+  keyHelp: string;
+}
+
+/** The connected model. The API key itself is never sent to the browser. */
+export interface ModelConnection {
+  provider: string;
+  model: string;
+  baseUrl: string | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  updatedAt: string;
+}
+
+export interface ModelConnectionState {
+  connection: ModelConnection | null;
+  providers: ModelProvider[];
+}
+
+/** One answer from the connected model: the chance a symbol is higher after `horizonDays` trading days. */
+export interface ModelSignal {
+  id: string;
+  symbol: string;
+  horizonDays: number;
+  buyChance: number;
+  sellChance: number;
+  confidence: "low" | "medium" | "high";
+  reasons: string[];
+  /** In what percent of past stretches of this length the price rose, over the last year. */
+  baseRate: number | null;
+  price: number;
+  currency: string;
+  asOf: string;
+  provider: string;
+  model: string;
+  createdAt: string;
+  /** Set once the days have passed and the answer was checked against the real price. */
+  resolved: boolean;
+  priceAfter: number | null;
+  wentUp: boolean | null;
+  calledIt: boolean | null;
+}
+
+export interface ModelSignalState {
+  signal: ModelSignal | null;
+  connected: boolean;
+  model: string | null;
+  trackRecord: { checked: number; right: number; waiting: number };
+  horizons: { days: number; label: string }[];
+}
+
 export interface WatchlistItem {
   symbol: string;
   name: string;
@@ -826,6 +884,40 @@ class UserAPI {
    */
   async getCurrencies(): Promise<CurrencyData> {
     return this.fetch('/users/currency/');
+  }
+
+  /** The AI model connected to this account, and the providers on offer. */
+  async getModelConnection(): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/');
+  }
+
+  /** Connect or change the model. Leave `apiKey` out to keep the key already saved. */
+  async saveModelConnection(body: {
+    provider: string; model: string; apiKey?: string; baseUrl?: string;
+  }): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  async deleteModelConnection(): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/', { method: 'DELETE' });
+  }
+
+  /** Send the connected model one short message to check it answers. */
+  async testModelConnection(): Promise<{ ok: boolean; reply: string }> {
+    return this.fetch('/users/model/test/', { method: 'POST' });
+  }
+
+  /** The latest stored answer for a symbol. Asks the model nothing. */
+  async getModelSignal(symbol: string, horizon: number): Promise<ModelSignalState> {
+    return this.fetch(`/users/signals/?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}`);
+  }
+
+  /** Ask the connected model about a symbol. `refresh` asks again even when a recent answer exists. */
+  async askModelSignal(symbol: string, horizon: number, refresh = false): Promise<ModelSignalState> {
+    return this.fetch('/users/signals/', {
+      method: 'POST',
+      body: JSON.stringify({ symbol, horizon, refresh }),
+    });
   }
 
   /**

@@ -63,3 +63,6 @@ langchain-openai>=0.3.0,<0.4
 langchain-mistralai>=0.2.4,<0.3
 langchain-ollama>=0.2.2,<0.3
 langsmith>=0.2.10,<0.3
+
+# Encrypts the API key of the AI model a person connects to their account.
+cryptography>=44,<47

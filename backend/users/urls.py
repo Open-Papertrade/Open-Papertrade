@@ -11,10 +11,16 @@ from . import backtesting_views
 from . import coaching_views
 from . import copy_trading_views
 from . import agent_views
+from . import signal_views
 
 app_name = 'users'
 
 urlpatterns = [
+    # The person's connected AI model and its buy/sell chances on charts
+    path('model/', signal_views.ModelConnectionView.as_view(), name='model-connection'),
+    path('model/test/', signal_views.ModelConnectionTestView.as_view(), name='model-connection-test'),
+    path('signals/', signal_views.ModelSignalView.as_view(), name='model-signals'),
+
     # Profile
     path('profile/', views.UserProfileView.as_view(), name='profile'),
     path('profile/avatar/', views.AvatarUploadView.as_view(), name='avatar-upload'),

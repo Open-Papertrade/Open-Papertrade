@@ -78,6 +78,7 @@ import {
 } from "@/lib/indicators";
 import { INDICATOR_CATALOG, IndicatorId, ChartMode, Drawing, DrawingTool, resolveColor } from "./types";
 import DrawingCanvas from "./DrawingCanvas";
+import ModelSignal from "./ModelSignal";
 
 const TIME_RANGES: TimeRange[] = ["1D", "1W", "1M", "6M", "1Y", "5Y"];
 
@@ -1500,6 +1501,7 @@ export default function AdvancedChart({
           {/* Chart container is always mounted so the ref is available
               when the chart-creation effect runs on mount. */}
           <div ref={chartContainerRef} className="w-full h-full" style={{ height: chartHeight }} />
+          <ModelSignal symbol={symbol} />
           {showVolumeProfile && bars.length > 0 && (
             <VolumeProfile
               chart={chartRef.current}

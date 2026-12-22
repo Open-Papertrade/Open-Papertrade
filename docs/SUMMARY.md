@@ -14,6 +14,7 @@
 * [Overview](features/overview.md)
 * [Paper Trading](features/paper-trading.md)
 * [Charts & Technical Analysis](features/charts.md)
+* [Model Signals](features/model-signals.md)
 * [Backtesting](features/backtesting.md)
 * [AI Coach](features/ai-coach.md)
 * [Copy Trading](features/copy-trading.md)

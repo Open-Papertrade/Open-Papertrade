@@ -44,7 +44,8 @@ class OllamaProvider(BaseLLMProvider):
             },
         }
 
-        resp = requests.post(f'{self.base_url}/api/chat', json=payload, timeout=120)
+        resp = requests.post(f'{self.base_url}/api/chat', json=payload,
+                             timeout=(self.connect_timeout, self.timeout) if self.timeout else 120)
         resp.raise_for_status()
         data = resp.json()
 

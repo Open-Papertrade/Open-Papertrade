@@ -27,7 +27,7 @@ class AnthropicProvider(BaseLLMProvider):
     ) -> LLMResponse:
         from anthropic import Anthropic
 
-        client = Anthropic(api_key=self.api_key)
+        client = Anthropic(api_key=self.api_key, **self.client_options())
         sys_from_msgs, rest = self._split_system(messages)
         system_text = system or sys_from_msgs or None
 
