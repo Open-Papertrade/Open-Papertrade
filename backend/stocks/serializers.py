@@ -63,7 +63,7 @@ class ServiceStatusSerializer(serializers.Serializer):
     """Serializer for overall service status."""
     provider = ProviderStatusSerializer()
     finnhubMarketStatus = ProviderStatusSerializer()
-    cacheSize = serializers.IntegerField()
+    cacheSeconds = serializers.IntegerField()
 
 
 class BulkQuoteRequestSerializer(serializers.Serializer):

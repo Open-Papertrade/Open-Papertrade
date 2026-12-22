@@ -1,9 +1,12 @@
 """Tests for the Yahoo provider's symbol handling and news. No network: Yahoo is faked."""
 from unittest import mock
 
+from datetime import date
+
 from django.test import SimpleTestCase
 
 from stocks.services.base_provider import StockQuote
+from stocks.services.history_coverage import coverage
 from stocks.services.yahoo_provider import YahooFinanceProvider, is_index_symbol
 
 
@@ -128,3 +131,60 @@ class NewsTests(SimpleTestCase):
     def test_articles_without_a_title_or_link_are_dropped(self):
         articles, _ = self.news('AMD', {'AMD': [{'title': 'No link'}, {**ARTICLE, 'providerPublishTime': 'soon'}]})
         self.assertEqual([a['publishedAt'] for a in articles], [''])
+
+
+class HistoryCoverageTests(SimpleTestCase):
+    """A recent listing has no long-range chart; the endpoint says so instead of stretching a few bars."""
+
+    TODAY = date(2026, 12, 21)
+
+    def test_long_history_covers_every_range(self):
+        for r in ('1M', '6M', '1Y', '5Y'):
+            self.assertEqual(coverage(r, '2021-12-20', self.TODAY, lambda: None), {'complete': True}, r)
+
+    def test_weekends_and_weekly_bars_still_count(self):
+        # A 1-month range starting on a Monday after a weekend, and a 5-year weekly series
+        # whose first bar is dated a few days after the range's start.
+        self.assertTrue(coverage('1M', '2026-11-23', self.TODAY, lambda: None)['complete'])
+        self.assertTrue(coverage('5Y', '2021-12-27', self.TODAY, lambda: None)['complete'])
+
+    def test_recent_listing(self):
+        # Jio Platforms: weekly bars from Monday 26 Oct, first trading day 28 Oct 2026.
+        lookups = []
+        result = coverage('5Y', '2026-10-26', self.TODAY, lambda: lookups.append(1) or '2026-10-28')
+        self.assertEqual(result, {'complete': False, 'firstDate': '2026-10-28',
+                                  'availableRanges': ['1D', '1W', '1M']})
+        self.assertEqual(lookups, [1])
+
+    def test_lookup_only_when_needed(self):
+        def fail():
+            raise AssertionError('looked up')
+        coverage('1M', '2026-11-21', self.TODAY, fail)
+        coverage('1D', None, self.TODAY, fail)
+
+    def test_gap_in_data_is_not_a_listing_date(self):
+        # Daily data going back years while this range starts late: report this range's start.
+        result = coverage('5Y', '2025-06-02', self.TODAY, lambda: '2010-01-04')
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['firstDate'], '2025-06-02')
+
+    def test_endpoint_reports_coverage(self):
+        from rest_framework.test import APIRequestFactory
+        from stocks.services.base_provider import HistoricalBar
+        from stocks.services.stock_service import HistoricalDataResult
+        from stocks.views import StockHistoryView
+
+        bars = [HistoricalBar(time='2026-10-26', open=1358, high=1489.7, low=1357, close=1431.3, volume=1),
+                HistoricalBar(time='2026-11-02', open=1465, high=1475, low=1388.1, close=1421.7, volume=1)]
+        service = mock.Mock()
+        service.get_historical_data.return_value = HistoricalDataResult(
+            bars=bars, success=True, symbol='JPL.NS', period='5y', interval='1wk')
+        service.first_trade_date.return_value = '2026-10-28'
+        request = APIRequestFactory().get('/api/stocks/history/JPL.NS/', {'range': '5Y'})
+        with mock.patch('stocks.views.get_stock_service', return_value=service), \
+                mock.patch('stocks.views.timezone.localdate', return_value=self.TODAY):
+            response = StockHistoryView.as_view(authentication_classes=[])(request, symbol='JPL.NS')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(response.data['coverage']['firstDate'], '2026-10-28')
+        self.assertFalse(response.data['coverage']['complete'])

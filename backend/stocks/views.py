@@ -2,8 +2,8 @@
 API views for stock data endpoints.
 """
 
+from django.utils import timezone
 from rest_framework import status
-from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -11,6 +11,7 @@ from users.api_key_auth import APIKeyAuthentication
 from users.authentication import CookieJWTAuthentication
 
 from .services import get_stock_service
+from .services.history_coverage import coverage
 from .serializers import (
     BulkQuoteRequestSerializer,
     ServiceStatusSerializer,
@@ -125,13 +126,10 @@ class SymbolSearchView(APIView):
 
         # Get market from user settings if not provided
         if not market:
-            from users.views import get_user
-            try:
-                user = get_user(request)
-                if hasattr(user, 'settings'):
-                    market = user.settings.market
-            except:
-                pass
+            from users.views import optional_user
+            user = optional_user(request)
+            if user is not None and hasattr(user, 'settings'):
+                market = user.settings.market
         market = market or 'US'
 
         service = get_stock_service()
@@ -186,18 +184,6 @@ class ServiceStatusView(APIView):
         return Response(status_data)
 
 
-@api_view(['POST'])
-def clear_cache(request):
-    """
-    Clear the stock quote cache.
-
-    POST /api/stocks/cache/clear/
-    """
-    service = get_stock_service()
-    service.clear_cache()
-    return Response({"message": "Cache cleared successfully"})
-
-
 # Convenience endpoint for common stocks
 class PopularStocksView(APIView):
     """
@@ -225,13 +211,10 @@ class PopularStocksView(APIView):
 
         if not market:
             # Try to get from user settings
-            from users.views import get_user
-            try:
-                user = get_user(request)
-                if hasattr(user, 'settings'):
-                    market = user.settings.market
-            except:
-                pass
+            from users.views import optional_user
+            user = optional_user(request)
+            if user is not None and hasattr(user, 'settings'):
+                market = user.settings.market
 
         market = market or 'US'
         symbols = self.INDIAN_SYMBOLS if market == 'IN' else self.US_SYMBOLS
@@ -272,13 +255,10 @@ class CryptoQuotesView(APIView):
         market = request.query_params.get('market', '').upper()
 
         if not market:
-            from users.views import get_user
-            try:
-                user = get_user(request)
-                if hasattr(user, 'settings'):
-                    market = user.settings.market
-            except:
-                pass
+            from users.views import optional_user
+            user = optional_user(request)
+            if user is not None and hasattr(user, 'settings'):
+                market = user.settings.market
 
         market = market or 'US'
 
@@ -391,13 +371,10 @@ class MarketIndicesView(APIView):
         market = request.query_params.get('market', '').upper()
 
         if not market:
-            from users.views import get_user
-            try:
-                user = get_user(request)
-                if hasattr(user, 'settings'):
-                    market = user.settings.market
-            except Exception:
-                pass
+            from users.views import optional_user
+            user = optional_user(request)
+            if user is not None and hasattr(user, 'settings'):
+                market = user.settings.market
 
         market = market or 'US'
         index_list = self.IN_INDICES if market == 'IN' else self.US_INDICES
@@ -478,7 +455,14 @@ class StockHistoryView(APIView):
         result = service.get_historical_data(symbol, period, interval)
 
         if result.success:
-            return Response(result.to_dict())
+            data = result.to_dict()
+            # Whether the prices reach back far enough for this range (a recent listing
+            # has no 5-year chart), so the chart can say so instead of stretching a few bars.
+            data['coverage'] = coverage(
+                time_range, result.bars[0].time if result.bars else None, timezone.localdate(),
+                lambda: service.first_trade_date(symbol),
+            )
+            return Response(data)
         else:
             return Response(
                 result.to_dict(),

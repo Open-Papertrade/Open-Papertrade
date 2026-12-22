@@ -38,7 +38,7 @@ export interface BulkQuotesResponse {
 export interface ProviderStatus {
   provider: { name: string; available: boolean };
   finnhubMarketStatus: { name: string; available: boolean };
-  cacheSize: number;
+  cacheSeconds: number;
 }
 
 export interface SearchResult {
@@ -68,6 +68,16 @@ export interface HistoricalDataResponse {
   interval: string;
   count: number;
   cached: boolean;
+  /** Whether the prices reach back far enough for the range. A recent listing has no 5Y chart. */
+  coverage?: HistoryCoverage;
+}
+
+export interface HistoryCoverage {
+  complete: boolean;
+  /** The first day with a price (when the range isn't covered). */
+  firstDate?: string;
+  /** The ranges its history does fill, shortest first. */
+  availableRanges?: TimeRange[];
 }
 
 // User API types
@@ -547,13 +557,6 @@ class StockAPI {
    */
   async getStatus(): Promise<ProviderStatus> {
     return this.fetch('/stocks/status/');
-  }
-
-  /**
-   * Clear the backend cache
-   */
-  async clearCache(): Promise<{ message: string }> {
-    return this.fetch('/stocks/cache/clear/', { method: 'POST' });
   }
 
   /**

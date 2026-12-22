@@ -56,11 +56,13 @@ import {
   X,
   Plus,
   Target,
-  ArrowRight,
 } from "lucide-react";
 import Link from "next/link";
-import { stockAPI, userAPI, HistoricalBar, TimeRange, PriceAlert, NewsArticle } from "@/lib/api";
+import { stockAPI, userAPI, HistoricalBar, HistoryCoverage, TimeRange, PriceAlert, NewsArticle } from "@/lib/api";
 import { detectPatterns, DetectedPattern } from "@/lib/patterns";
+import { NewsPanel, PatternsPanel } from "@/components/chart/ChartSidePanels";
+import RangeUnavailable, { readableDate } from "@/components/chart/RangeUnavailable";
+import { formatCurrency, formatPercent, getSymbolCurrency, signPrefix, signTone } from "@/lib/utils";
 import ReplayControls from "./ReplayControls";
 import VolumeProfile from "./VolumeProfile";
 import {
@@ -192,6 +194,13 @@ export default function AdvancedChart({
   const [activeTool, setActiveTool] = useState<DrawingTool>("cursor");
   const [bars, setBars] = useState<HistoricalBar[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  // Why the chart is empty, when it's because a request failed rather than there being no data.
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  // When the prices start after the range does (a recent listing on 5Y), the bars wait
+  // here until the person asks to see them, and the chart says the range isn't available.
+  const [uncovered, setUncovered] = useState<{ coverage: HistoryCoverage; bars: HistoricalBar[] } | null>(null);
+  const [partialSince, setPartialSince] = useState<string | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [showIndicatorMenu, setShowIndicatorMenu] = useState(false);
   const [hoverOHLC, setHoverOHLC] = useState<{
     open: number;
@@ -211,12 +220,14 @@ export default function AdvancedChart({
   const [showCompareMenu, setShowCompareMenu] = useState(false);
   const [compareInput, setCompareInput] = useState("");
   const [compareBars, setCompareBars] = useState<Record<string, HistoricalBar[]>>({});
+  const [compareErrors, setCompareErrors] = useState<Record<string, string>>({});
   const [alerts, setAlerts] = useState<PriceAlert[]>([]);
   const [patterns, setPatterns] = useState<DetectedPattern[]>([]);
   const [showPatterns, setShowPatterns] = useState(false);
   const [showVolumeProfile, setShowVolumeProfile] = useState(initialState?.showVolumeProfile ?? false);
   const [showNews, setShowNews] = useState(initialState?.showNews ?? false);
   const [newsArticles, setNewsArticles] = useState<NewsArticle[]>([]);
+  const [newsError, setNewsError] = useState(false);
   const [indicatorValues, setIndicatorValues] = useState<Record<string, number | null>>({});
 
   // The theme's chart palette; a new object each time html.light flips, which the colour
@@ -230,6 +241,9 @@ export default function AdvancedChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  // The bars the visible range was last fitted to. A new range or a new chart fits again;
+  // anything else keeps the reader's own zoom and scroll.
+  const fittedBarsRef = useRef<HistoricalBar[] | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<SeriesType>>>(new Map());
   const horizontalLineRefs = useRef<Map<string, IPriceLine>>(new Map());
@@ -257,20 +271,28 @@ export default function AdvancedChart({
   useEffect(() => {
     let cancelled = false;
     setBars([]);
+    setHistoryError(null);
+    setUncovered(null);
+    setPartialSince(null);
     setIsLoading(true);
     stockAPI
       .getHistory(symbol, timeframe)
       .then((res) => {
-        if (!cancelled && res.success) setBars(res.bars);
+        if (cancelled) return;
+        if (!res.success) setHistoryError(`Price history for ${symbol} isn't available right now.`);
+        else if (res.coverage && !res.coverage.complete && res.bars.length > 0) setUncovered({ coverage: res.coverage, bars: res.bars });
+        else setBars(res.bars);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setHistoryError(`The chart for ${symbol} didn't load. Check your connection and try again.`);
+      })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [symbol, timeframe]);
+  }, [symbol, timeframe, historyAttempt]);
 
   // Normalise bars into indicator-ready form
   const normalisedBars: IndicatorBar[] = useMemo(
@@ -421,6 +443,7 @@ export default function AdvancedChart({
       }
       chartRef.current = null;
       mainSeriesRef.current = null;
+      fittedBarsRef.current = null;
       indicatorSeriesRef.current.clear();
       horizontalLineRefs.current.clear();
       compareSeriesRef.current.clear();
@@ -484,7 +507,13 @@ export default function AdvancedChart({
     }
 
     chart.applyOptions({ timeScale: { timeVisible: isIntraday, secondsVisible: false } });
-  }, [displayBars, mode, formatTime, isIntraday]);
+    // Show the whole range that was picked. Without this a short range (1M) sits squeezed
+    // against the right edge at the default bar spacing.
+    if (fittedBarsRef.current !== bars) {
+      chart.timeScale().fitContent();
+      fittedBarsRef.current = bars;
+    }
+  }, [displayBars, mode, formatTime, isIntraday, bars]);
 
   // Apply log/linear scale change without full re-init
   useEffect(() => {
@@ -784,11 +813,21 @@ export default function AdvancedChart({
       stockAPI
         .getHistory(sym, timeframe)
         .then((res) => {
-          if (!cancelled && res.success) {
+          if (cancelled) return;
+          if (res.success) {
             setCompareBars((prev) => ({ ...prev, [sym]: res.bars }));
+            setCompareErrors((prev) => {
+              const next = { ...prev };
+              delete next[sym];
+              return next;
+            });
+          } else {
+            setCompareErrors((prev) => ({ ...prev, [sym]: "No price history" }));
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) setCompareErrors((prev) => ({ ...prev, [sym]: "Didn't load" }));
+        });
     });
     // Drop stale
     setCompareBars((prev) => {
@@ -931,6 +970,35 @@ export default function AdvancedChart({
     setShowPatterns((v) => !v);
   };
 
+  // Scroll the chart to the bar nearest a news article's date.
+  const jumpToArticle = (article: NewsArticle) => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const articleDate = new Date(article.publishedAt);
+    // Find closest bar index
+    let closestIdx = -1;
+    let closestDiff = Infinity;
+    normalisedBars.forEach((b, idx) => {
+      const barDate =
+        typeof b.time === "string"
+          ? new Date(b.time)
+          : new Date(Number(b.time) * 1000);
+      const diff = Math.abs(barDate.getTime() - articleDate.getTime());
+      if (diff < closestDiff) {
+        closestDiff = diff;
+        closestIdx = idx;
+      }
+    });
+    if (closestIdx >= 0) {
+      // Center the bar in view
+      const span = 20;
+      chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, closestIdx - span),
+        to: Math.min(normalisedBars.length - 1, closestIdx + span),
+      });
+    }
+  };
+
   const rescanPatterns = () => {
     setPatterns(detectPatterns(effectiveBars));
   };
@@ -1025,15 +1093,20 @@ export default function AdvancedChart({
   useEffect(() => {
     if (!showNews) {
       setNewsArticles([]);
+      setNewsError(false);
       return;
     }
     let cancelled = false;
     stockAPI
       .getNews(symbol)
       .then((res) => {
-        if (!cancelled) setNewsArticles(res.articles || []);
+        if (cancelled) return;
+        setNewsArticles(res.articles || []);
+        setNewsError(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setNewsError(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -1139,13 +1212,13 @@ export default function AdvancedChart({
           </div>
           {lastPrice !== undefined && (
             <div className="flex flex-col items-end tabular-nums">
+              {/* In the stock's own currency: JPL.NS is in rupees whatever the account uses. */}
               <div className="text-sm font-semibold text-ink">
-                ${lastPrice.toFixed(2)}
+                {formatCurrency(lastPrice, false, { currency: getSymbolCurrency(symbol) })}
               </div>
-              <div className={`text-xs font-medium ${priceChange >= 0 ? "up" : "down"}`}>
-                {priceChange >= 0 ? "+" : ""}
-                {priceChange.toFixed(2)} ({priceChangePct >= 0 ? "+" : ""}
-                {priceChangePct.toFixed(2)}%)
+              <div className={`text-xs font-medium ${signTone(priceChange)}`} title="Change over the range shown">
+                {signPrefix(priceChange)}
+                {priceChange.toFixed(2)} ({formatPercent(priceChangePct)})
               </div>
             </div>
           )}
@@ -1327,7 +1400,12 @@ export default function AdvancedChart({
                           style={{ backgroundColor: `var(--color-${COMPARE_COLORS[i % COMPARE_COLORS.length]})` }}
                           aria-hidden="true"
                         />
-                        <span className="ticker text-xs flex-1">{s}</span>
+                        <span className="ticker text-xs flex-1">
+                          {s}
+                          {compareErrors[s] && (
+                            <span className="ml-1.5 font-normal text-down" role="status">{compareErrors[s]}</span>
+                          )}
+                        </span>
                         <button
                           type="button"
                           onClick={() => removeCompareSymbol(s)}
@@ -1529,172 +1607,56 @@ export default function AdvancedChart({
               <Loader2 size={28} aria-hidden="true" className="text-accent animate-spin motion-reduce:animate-none" />
             </div>
           )}
-          {!isLoading && bars.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-muted pointer-events-none">
-              No chart data available
+          {partialSince && bars.length > 0 && (
+            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 tag pointer-events-none">
+              Prices since {readableDate(partialSince)}
             </div>
           )}
-        </div>
-
-        {/* Patterns side panel. On phones it lies over the chart instead of squeezing it. */}
-        {showPatterns && (
-          <aside
-            aria-labelledby="chart-patterns-title"
-            className="absolute inset-y-0 right-0 z-30 w-[min(280px,85%)] sm:static sm:z-auto sm:w-[280px] shrink-0 border-l border-rule bg-paper-2 overflow-auto flex flex-col"
-          >
-            <div className="panel-head sticky top-0 bg-paper-2 z-10">
-              <div className="flex items-center gap-2 min-w-0">
-                <Scan size={14} aria-hidden="true" className="text-muted shrink-0" />
-                <h2 id="chart-patterns-title" className="panel-title">
-                  Detected Patterns
-                </h2>
-                <span className="text-xs text-muted tabular-nums">({patterns.length})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPatterns(false)}
-                aria-label="Close patterns"
-                className="btn btn-ghost btn-icon"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-            {patterns.length === 0 ? (
-              <div className="empty flex-1 justify-center">
-                <Scan size={22} aria-hidden="true" className="text-muted" />
-                <span className="empty-title">No patterns detected</span>
-                <p className="text-xs text-muted leading-relaxed">
-                  {effectiveBars.length < 20 ? (
-                    <>
-                      Not enough bars to analyse ({effectiveBars.length}/20 minimum).
-                      Try a longer timeframe like <span className="font-semibold text-ink-2">6M</span> or <span className="font-semibold text-ink-2">1Y</span>.
-                    </>
-                  ) : (
-                    <>
-                      The current {effectiveBars.length} bars don&apos;t match any of the 7 classical patterns.
-                      Try a different symbol, a longer timeframe, or a different date range via replay mode.
-                    </>
-                  )}
-                </p>
-                <button
-                  type="button"
-                  onClick={rescanPatterns}
-                  className="btn btn-secondary btn-sm mt-2"
-                >
-                  Re-scan
+          {!isLoading && bars.length === 0 && uncovered && (
+            <RangeUnavailable
+              symbol={symbol}
+              range={timeframe}
+              coverage={uncovered.coverage}
+              onPickRange={setTimeframe}
+              onShowAnyway={() => {
+                setPartialSince(uncovered.coverage.firstDate ?? uncovered.bars[0]?.time ?? null);
+                setBars(uncovered.bars);
+              }}
+            />
+          )}
+          {!isLoading && bars.length === 0 && !uncovered && (
+            historyError ? (
+              <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-ink-2 px-6 text-center">
+                <span>{historyError}</span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHistoryAttempt((n) => n + 1)}>
+                  Try again
                 </button>
               </div>
             ) : (
-              <div className="flex-1 divide-y divide-rule">
-                {patterns.map((p, i) => (
-                  <div key={i} className="px-4 py-3">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs font-semibold text-ink">
-                        {p.label}
-                      </span>
-                      <span
-                        className="tag"
-                      >
-                        {sentence(p.bias)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-muted tabular-nums">
-                      <span>
-                        Bars {p.startIndex} to {p.endIndex}
-                      </span>
-                      <span>
-                        {(p.confidence * 100).toFixed(0)}% conf.
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1 rounded-full bg-paper-3" aria-hidden="true">
-                      <div
-                        className="h-full rounded-full bg-series-1"
-                        style={{ width: `${p.confidence * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+              <div className="absolute inset-0 flex items-center justify-center text-sm text-muted pointer-events-none">
+                No price history for {symbol} in this range
               </div>
-            )}
-            <div className="px-4 py-2 border-t border-rule text-xs text-muted">
-              Heuristic detection. Always verify visually.
-            </div>
-          </aside>
+            )
+          )}
+        </div>
+
+        {showPatterns && (
+          <PatternsPanel
+            patterns={patterns}
+            bars={effectiveBars}
+            onClose={() => setShowPatterns(false)}
+            onRescan={rescanPatterns}
+          />
         )}
 
-        {/* News side panel. On phones it lies over the chart instead of squeezing it. */}
         {showNews && (
-          <aside
-            aria-labelledby="chart-news-title"
-            className="absolute inset-y-0 right-0 z-30 w-[min(300px,85%)] sm:static sm:z-auto sm:w-[300px] shrink-0 border-l border-rule bg-paper-2 overflow-auto flex flex-col"
-          >
-            <div className="panel-head sticky top-0 bg-paper-2 z-10">
-              <div className="flex items-center gap-2 min-w-0">
-                <Newspaper size={14} aria-hidden="true" className="text-muted shrink-0" />
-                <h2 id="chart-news-title" className="panel-title">
-                  Recent News
-                </h2>
-                <span className="text-xs text-muted tabular-nums">({newsArticles.length})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNews(false)}
-                aria-label="Close news"
-                className="btn btn-ghost btn-icon"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-            {newsArticles.length === 0 ? (
-              <div className="empty flex-1 justify-center">
-                <Newspaper size={22} aria-hidden="true" className="text-muted" />
-                <span className="empty-title">No recent news</span>
-                <p className="text-xs text-muted">
-                  No articles available for {symbol}. Try a different symbol.
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 divide-y divide-rule">
-                {newsArticles.map((article, i) => (
-                  <NewsItem
-                    key={i}
-                    article={article}
-                    onJumpToBar={() => {
-                      const chart = chartRef.current;
-                      if (!chart) return;
-                      const articleDate = new Date(article.publishedAt);
-                      // Find closest bar index
-                      let closestIdx = -1;
-                      let closestDiff = Infinity;
-                      normalisedBars.forEach((b, idx) => {
-                        const barDate =
-                          typeof b.time === "string"
-                            ? new Date(b.time)
-                            : new Date(Number(b.time) * 1000);
-                        const diff = Math.abs(barDate.getTime() - articleDate.getTime());
-                        if (diff < closestDiff) {
-                          closestDiff = diff;
-                          closestIdx = idx;
-                        }
-                      });
-                      if (closestIdx >= 0) {
-                        // Center the bar in view
-                        const span = 20;
-                        chart.timeScale().setVisibleLogicalRange({
-                          from: Math.max(0, closestIdx - span),
-                          to: Math.min(normalisedBars.length - 1, closestIdx + span),
-                        });
-                      }
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5 px-4 py-2 border-t border-rule text-xs text-muted">
-              <span>Click article to open</span>
-              <span>Click arrow to jump on chart</span>
-            </div>
-          </aside>
+          <NewsPanel
+            symbol={symbol}
+            articles={newsArticles}
+            error={!!newsError}
+            onClose={() => setShowNews(false)}
+            onJump={jumpToArticle}
+          />
         )}
       </div>
 
@@ -1731,6 +1693,7 @@ interface FeatureButtonProps {
   onClick: () => void;
 }
 
+
 function FeatureButton({ icon: Icon, label, active, expanded, badge, onClick }: FeatureButtonProps) {
   return (
     <button
@@ -1750,70 +1713,3 @@ function FeatureButton({ icon: Icon, label, active, expanded, badge, onClick }: 
   );
 }
 
-// --- News article card ---
-function NewsItem({
-  article,
-  onJumpToBar,
-}: {
-  article: NewsArticle;
-  onJumpToBar: () => void;
-}) {
-  const date = new Date(article.publishedAt);
-  const isValid = !isNaN(date.getTime());
-  // The age is measured from when the card mounted, so re-renders don't change it.
-  const [now] = useState(() => Date.now());
-  const ageMs = isValid ? now - date.getTime() : 0;
-  const ageLabel = !isValid
-    ? ""
-    : ageMs < 3600_000
-    ? `${Math.max(1, Math.floor(ageMs / 60_000))}m ago`
-    : ageMs < 86400_000
-    ? `${Math.floor(ageMs / 3600_000)}h ago`
-    : ageMs < 604800_000
-    ? `${Math.floor(ageMs / 86400_000)}d ago`
-    : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
-
-  return (
-    <div className="group relative flex gap-3 px-4 py-3 hover:bg-paper-3/40 transition-colors">
-      {article.thumbnail ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={article.thumbnail}
-          alt=""
-          className="w-14 h-14 rounded-md object-cover shrink-0 bg-paper-3"
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.display = "none";
-          }}
-        />
-      ) : (
-        <div className="w-14 h-14 rounded-md bg-paper-3 shrink-0 flex items-center justify-center" aria-hidden="true">
-          <Newspaper size={18} className="text-muted" />
-        </div>
-      )}
-      <div className="flex-1 min-w-0 flex flex-col gap-1">
-        <a
-          href={article.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs font-semibold text-ink leading-snug line-clamp-3 hover:underline underline-offset-4 rounded-sm"
-        >
-          {article.title}
-        </a>
-        <div className="flex items-center gap-3 text-xs text-muted">
-          <span className="font-semibold truncate max-w-[120px]">
-            {article.source}
-          </span>
-          <span className="tabular-nums">{ageLabel}</span>
-        </div>
-        <button
-          type="button"
-          onClick={onJumpToBar}
-          className="inline-flex items-center gap-1 self-start mt-0.5 text-xs font-medium text-ink-2 hover:text-ink hover:underline underline-offset-4 rounded-sm transition-colors"
-        >
-          <ArrowRight size={12} aria-hidden="true" />
-          Jump to chart
-        </button>
-      </div>
-    </div>
-  );
-}

@@ -33,7 +33,6 @@ urlpatterns = [
     path('market-status/', views.MarketStatusView.as_view(), name='market-status'),
 
     # Cache management
-    path('cache/clear/', views.clear_cache, name='clear-cache'),
 
     # Convenience endpoints - US
     path('popular/', views.PopularStocksView.as_view(), name='popular'),
