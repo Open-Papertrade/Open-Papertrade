@@ -48,7 +48,10 @@ class RunBacktestView(APIView):
         try:
             initial_capital = float(initial_capital)
         except (TypeError, ValueError):
-            initial_capital = 100000
+            initial_capital = 0
+        if not 100 <= initial_capital <= 1_000_000_000:
+            return Response({"error": "initial_capital must be between 100 and 1,000,000,000"},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         results = run_backtest(
             strategy_config=config,
@@ -80,76 +83,6 @@ class RunBacktestView(APIView):
             saved_id = str(bt.id)
 
         return Response({"results": results, "id": saved_id})
-
-
-class BacktestCompareView(APIView):
-    """POST /api/users/backtesting/compare/ — compare backtest vs manual trades."""
-
-    def post(self, request):
-        user = get_user(request)
-
-        config = request.data.get("config")
-        symbol = request.data.get("symbol")
-        start_date = request.data.get("start_date")
-        end_date = request.data.get("end_date")
-        initial_capital = request.data.get("initial_capital", 100000)
-        manual_trades = request.data.get("manual_trades", [])
-
-        if not config or not symbol or not start_date or not end_date:
-            return Response(
-                {"error": "config, symbol, start_date, and end_date are required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            initial_capital = float(initial_capital)
-        except (TypeError, ValueError):
-            initial_capital = 100000
-
-        backtest_results = run_backtest(
-            strategy_config=config,
-            symbol=symbol.upper(),
-            start_date=start_date,
-            end_date=end_date,
-            initial_capital=initial_capital,
-        )
-
-        if "error" in backtest_results:
-            return Response({"error": backtest_results["error"]}, status=status.HTTP_400_BAD_REQUEST)
-
-        ec = backtest_results.get("equityCurve", [])
-
-        manual_equity = []
-        manual_list = []
-        cash = initial_capital
-        for pt in ec:
-            manual_equity.append({
-                "date": pt["date"],
-                "equity": round(cash, 2),
-                "drawdown": 0,
-                "drawdownPercent": 0,
-            })
-
-        strat_return_pct = backtest_results.get("statistics", {}).get("totalReturnPercent", 0)
-        strat_trades = backtest_results.get("statistics", {}).get("totalTrades", 0)
-
-        return Response({
-            "comparison": {
-                "backtest": {
-                    "equityCurve": backtest_results.get("equityCurve", []),
-                    "statistics": backtest_results.get("statistics", {}),
-                    "trades": backtest_results.get("trades", []),
-                },
-                "manual": {
-                    "equityCurve": manual_equity,
-                    "statistics": {
-                        "totalReturnPercent": 0,
-                        "totalTrades": len(manual_trades),
-                    },
-                    "trades": manual_list,
-                },
-            }
-        })
 
 
 # ── Strategies CRUD ──────────────────────────────────────────────

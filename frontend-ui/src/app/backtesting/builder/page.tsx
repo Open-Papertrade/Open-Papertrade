@@ -8,12 +8,12 @@ import {
   Play,
   Loader2,
   Search,
-  DollarSign,
   AlertCircle,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import IndicatorSelector from "@/components/backtesting/IndicatorSelector";
 import ConditionBuilder from "@/components/backtesting/ConditionBuilder";
+import { currencySymbolFor } from "@/lib/utils";
 import PositionSizingPanel from "@/components/backtesting/PositionSizingPanel";
 import StrategySummary from "@/components/backtesting/StrategySummary";
 import {
@@ -30,6 +30,7 @@ import type {
   TakeProfitConfig,
   TradeDirection,
 } from "@/types/backtesting";
+import { DEFAULT_COSTS } from "@/types/backtesting";
 
 const DEFAULT_CONFIG: StrategyConfig = {
   indicators: [],
@@ -37,6 +38,7 @@ const DEFAULT_CONFIG: StrategyConfig = {
   exitConditions: { logic: "AND", rules: [] },
   positionSizing: { method: "PERCENT_PORTFOLIO", value: 10 },
   tradeDirection: "LONG",
+  costs: DEFAULT_COSTS,
 };
 
 // The editable title and description sit flush with the page; a tint on hover says they can be edited.
@@ -233,21 +235,24 @@ function StrategyBuilderPage() {
                 Trade Direction
               </h3>
               <div className="seg w-full max-[22.5rem]:flex-col">
-                {(["LONG", "SHORT", "BOTH"] as TradeDirection[]).map((dir) => (
-                  <button
-                    key={dir}
-                    type="button"
-                    aria-pressed={config.tradeDirection === dir}
-                    onClick={() =>
-                      setConfig((c) => ({ ...c, tradeDirection: dir }))
-                    }
-                    className={`seg-item flex-1 ${
-                      config.tradeDirection === dir ? "is-active" : ""
-                    }`}
-                  >
-                    {dir === "BOTH" ? "Long & Short" : dir === "LONG" ? "Long only" : "Short only"}
-                  </button>
-                ))}
+                {/* The engine holds one position at a time, long or short, so there is no "both".
+                    Strategies saved with BOTH have always run long. */}
+                {(["LONG", "SHORT"] as TradeDirection[]).map((dir) => {
+                  const active = (config.tradeDirection === "BOTH" ? "LONG" : config.tradeDirection) === dir;
+                  return (
+                    <button
+                      key={dir}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setConfig((c) => ({ ...c, tradeDirection: dir }))
+                      }
+                      className={`seg-item flex-1 ${active ? "is-active" : ""}`}
+                    >
+                      {dir === "LONG" ? "Long" : "Short"}
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
@@ -288,6 +293,7 @@ function StrategyBuilderPage() {
             {/* Position Sizing & Risk Management */}
             <section className="panel p-5">
               <PositionSizingPanel
+                currencySymbol={currencySymbolFor(symbol)}
                 positionSizing={config.positionSizing}
                 stopLoss={config.stopLoss}
                 takeProfit={config.takeProfit}
@@ -327,21 +333,53 @@ function StrategyBuilderPage() {
                 </label>
                 <label className="flex items-center gap-2">
                   <span className="text-xs text-ink-2">
-                    Max positions:
+                    Commission (% a fill):
                   </span>
                   <input
                     type="number"
-                    value={config.maxOpenPositions || 1}
+                    min={0}
+                    max={5}
+                    step={0.01}
+                    value={(config.costs ?? DEFAULT_COSTS).commissionPercent}
                     onChange={(e) =>
                       setConfig((c) => ({
                         ...c,
-                        maxOpenPositions: parseInt(e.target.value) || 1,
+                        costs: {
+                          ...(c.costs ?? DEFAULT_COSTS),
+                          commissionPercent: Math.min(5, Math.max(0, parseFloat(e.target.value) || 0)),
+                        },
+                      }))
+                    }
+                    className={compactField}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="text-xs text-ink-2">
+                    Slippage (%):
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={5}
+                    step={0.01}
+                    value={(config.costs ?? DEFAULT_COSTS).slippagePercent}
+                    onChange={(e) =>
+                      setConfig((c) => ({
+                        ...c,
+                        costs: {
+                          ...(c.costs ?? DEFAULT_COSTS),
+                          slippagePercent: Math.min(5, Math.max(0, parseFloat(e.target.value) || 0)),
+                        },
                       }))
                     }
                     className={compactField}
                   />
                 </label>
               </div>
+              <p className="text-xs text-muted">
+                Signals fill at the next day&apos;s open. Every fill pays the commission; entries, signal exits
+                and stops also pay the slippage.
+              </p>
             </section>
           </div>
 
@@ -410,11 +448,13 @@ function StrategyBuilderPage() {
                     Initial Capital
                   </label>
                   <div className="relative">
-                    <DollarSign
-                      size={14}
+                    {/* The backtest runs in the stock's currency: rupees for an NSE symbol. */}
+                    <span
                       aria-hidden="true"
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
-                    />
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted pointer-events-none"
+                    >
+                      {currencySymbolFor(symbol)}
+                    </span>
                     <input
                       id="bt-initial-capital"
                       type="number"

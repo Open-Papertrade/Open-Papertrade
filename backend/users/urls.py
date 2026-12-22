@@ -103,7 +103,6 @@ urlpatterns = [
 
     # Backtesting — runners
     path('backtesting/run/', backtesting_views.RunBacktestView.as_view(), name='backtest-run'),
-    path('backtesting/compare/', backtesting_views.BacktestCompareView.as_view(), name='backtest-compare'),
 
     # Backtesting — strategies CRUD
     path('backtesting/strategies/', backtesting_views.StrategyListView.as_view(), name='backtest-strategies'),

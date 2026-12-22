@@ -15,6 +15,8 @@ import type { BacktestStatistics } from "@/types/backtesting";
 interface Props {
   stats: BacktestStatistics;
   initialCapital: number;
+  /** The tested stock's currency sign: a backtest runs in the stock's own currency. */
+  currencySymbol?: string;
 }
 
 interface StatItem {
@@ -38,14 +40,15 @@ function fmt(val: number, decimals = 2): string {
   });
 }
 
-function fmtDollar(val: number): string {
-  const abs = Math.abs(val);
-  if (abs >= 1e6) return `$${(val / 1e6).toFixed(2)}M`;
-  if (abs >= 1e3) return `$${(val / 1e3).toFixed(1)}K`;
-  return `$${fmt(val)}`;
-}
-
-export default function StatisticsPanel({ stats, initialCapital }: Props) {
+export default function StatisticsPanel({ stats, initialCapital, currencySymbol = "$" }: Props) {
+  // The minus goes before the sign: "-₹1.2K", not "₹-1.2K".
+  const fmtDollar = (val: number): string => {
+    const abs = Math.abs(val);
+    const minus = val < 0 ? "-" : "";
+    if (abs >= 1e6) return `${minus}${currencySymbol}${(abs / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${minus}${currencySymbol}${(abs / 1e3).toFixed(1)}K`;
+    return `${minus}${currencySymbol}${fmt(abs)}`;
+  };
   // `signed` marks the returns and P/L figures: only those carry the up/down colours.
   // Ratios, counts and rates stay in ink whatever `positive` says.
   const sections: StatSection[] = [
@@ -55,8 +58,13 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
       items: [
         { label: "Total Return", value: fmtDollar(stats.totalReturn), pct: `${stats.totalReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent)}%`, positive: stats.totalReturn >= 0, signed: true },
         { label: "CAGR", value: `${fmt(stats.cagr)}%`, positive: stats.cagr >= 0, signed: true },
-        { label: "Buy & Hold", value: `${stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.buyAndHoldReturnPercent)}%`, positive: stats.buyAndHoldReturnPercent >= 0, signed: true },
-        { label: "vs Buy & Hold", value: `${stats.totalReturnPercent - stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent - stats.buyAndHoldReturnPercent)}%`, positive: stats.totalReturnPercent >= stats.buyAndHoldReturnPercent, signed: true },
+        // Runs saved before buy & hold was measured carry a placeholder 0 there.
+        ...(stats.fills === "next_open" ? [
+          { label: "Buy & Hold", value: `${stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.buyAndHoldReturnPercent)}%`, positive: stats.buyAndHoldReturnPercent >= 0, signed: true },
+          { label: "vs Buy & Hold", value: `${stats.totalReturnPercent - stats.buyAndHoldReturnPercent >= 0 ? "+" : ""}${fmt(stats.totalReturnPercent - stats.buyAndHoldReturnPercent)}%`, positive: stats.totalReturnPercent >= stats.buyAndHoldReturnPercent, signed: true },
+        ] : [
+          { label: "Buy & Hold", value: "Not measured" },
+        ]),
       ],
     },
     {
@@ -76,7 +84,7 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
         { label: "Total Trades", value: String(stats.totalTrades) },
         { label: "Winning", value: String(stats.winningTrades), positive: true },
         { label: "Losing", value: String(stats.losingTrades), positive: false },
-        { label: "Win Rate", value: `${fmt(stats.winRate, 1)}%`, positive: stats.winRate > 50 },
+        { label: "Win Rate", value: stats.winRate === null ? "No trades" : `${fmt(stats.winRate, 1)}%`, positive: (stats.winRate ?? 0) > 50 },
       ],
     },
     {
@@ -110,8 +118,25 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
       ],
     },
   ];
+  if (stats.costs) {
+    sections.push({
+      title: "Costs",
+      icon: <Percent size={14} aria-hidden="true" />,
+      items: [
+        { label: "Commission", value: `${fmt(stats.costs.commissionPercent, 2)}% a fill` },
+        { label: "Slippage", value: `${fmt(stats.costs.slippagePercent, 2)}% a market fill` },
+        { label: "Commission paid", value: fmtDollar(stats.costs.commissionPaid) },
+      ],
+    });
+  }
 
   return (
+    <div className="flex flex-col gap-3">
+    <p className="text-xs text-muted">
+      {stats.fills === "next_open"
+        ? "Signals are read on a day's close and filled at the next day's open, after costs. Buy & hold pays the same costs."
+        : "This run is from before fills moved to the next day's open and costs were counted, so it reads better than it would now. Run it again for a like-for-like result."}
+    </p>
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       {sections.map((section) => (
         <div
@@ -155,6 +180,7 @@ export default function StatisticsPanel({ stats, initialCapital }: Props) {
           </div>
         </div>
       ))}
+    </div>
     </div>
   );
 }

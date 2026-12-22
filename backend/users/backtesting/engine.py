@@ -1,12 +1,25 @@
 """
 Backtesting engine — simulates strategy execution bar-by-bar on OHLCV data.
 Uses pandas for vectorised indicator computation, then iterates for trade logic.
+
+How fills work, so results aren't flattering:
+- A signal is read on a bar's close and filled at the NEXT bar's open. Acting
+  on the same close the signal was computed from would need knowledge of the
+  close before it happened.
+- Every fill pays a commission, and market fills (entries, signal exits,
+  stops) also pay slippage. Both are percentages, set in config["costs"].
+- A stop fills at the stop price, or at the open when the bar opens past it
+  (a gap). A take-profit fills at its price, or at the better open on a gap.
+  When one bar touches both, the stop is assumed to have come first.
+- Buy-and-hold buys at the first open and sells at the last close with the
+  same costs, so the comparison is like for like.
 """
 
 from __future__ import annotations
 
+import logging
 import math
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
@@ -14,6 +27,26 @@ import pandas as pd
 import yfinance as yf
 
 from .indicators import compute_indicator
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_COMMISSION_PERCENT = 0.1
+DEFAULT_SLIPPAGE_PERCENT = 0.05
+MAX_COST_PERCENT = 5.0
+
+
+def trading_costs(config: dict) -> tuple[float, float]:
+    """(commission, slippage) as fractions, from config["costs"], each kept within 0 to 5%."""
+    costs = config.get("costs") or {}
+
+    def pct(name, default):
+        try:
+            value = float(costs.get(name, default))
+        except (TypeError, ValueError):
+            value = default
+        return min(max(value, 0.0), MAX_COST_PERCENT) / 100
+
+    return pct("commissionPercent", DEFAULT_COMMISSION_PERCENT), pct("slippagePercent", DEFAULT_SLIPPAGE_PERCENT)
 
 
 # ── Data classes ─────────────────────────────────────────────────
@@ -30,6 +63,7 @@ class TradeEntry:
     direction: str = "LONG"
     exit_reason: str = "SIGNAL"  # SIGNAL | STOP_LOSS | TAKE_PROFIT | END_OF_DATA
     holding_bars: int = 0
+    costs: float = 0.0           # commission paid on both fills; already taken out of pnl
 
 
 @dataclass
@@ -42,6 +76,7 @@ class Position:
     take_profit: Optional[float] = None
     trailing_stop: Optional[float] = None
     trailing_extreme: Optional[float] = None
+    entry_commission: float = 0.0
 
 
 # ── Main entry point ─────────────────────────────────────────────
@@ -70,9 +105,16 @@ def run_backtest(
     """
 
     # 1. Fetch historical OHLCV ------------------------------------------------
-    df = _fetch_data(symbol, start_date, end_date)
+    try:
+        df = _fetch_data(symbol, start_date, end_date)
+    except Exception as error:
+        logger.warning("backtest: price history for %s failed", symbol, exc_info=True)
+        return {"error": f"Couldn't load price history for {symbol}: {error}"}
     if df is None or len(df) < 10:
-        return {"error": f"Insufficient data for {symbol} ({len(df) if df is not None else 0} bars)"}
+        found = len(df) if df is not None else 0
+        return {"error": f"{symbol} has {found} trading day{'s' if found != 1 else ''} of prices between "
+                         f"{start_date} and {end_date}; a backtest needs at least 10. "
+                         f"If it listed recently, pick dates after its listing."}
 
     # 2. Compute indicators ----------------------------------------------------
     indicator_series: dict[str, pd.Series] = {}
@@ -88,14 +130,17 @@ def run_backtest(
     indicator_series["VOLUME"] = df["volume"]
 
     # 3. Simulate bar-by-bar ---------------------------------------------------
+    commission, slippage = trading_costs(strategy_config)
     cash = initial_capital
     position: Optional[Position] = None
     trades: list[TradeEntry] = []
     equity_curve: list[dict] = []
     peak_equity = initial_capital
     cooldown_until = -1
+    pending: Optional[str] = None       # "ENTRY" or "EXIT", decided on the last close, filled at this open
 
     dates = df.index.tolist()
+    opens = df["open"].values
     closes = df["close"].values
     highs = df["high"].values
     lows = df["low"].values
@@ -110,17 +155,57 @@ def run_backtest(
 
     n = len(df)
 
-    for i in range(n):
-        price = closes[i]
-        equity = cash + (position.shares * price if position and position.direction == "LONG" else 0)
-        if position and position.direction == "SHORT":
-            equity = cash + position.shares * (2 * position.entry_price - price)
+    def close_at(fill_price, bar, reason):
+        nonlocal cash, position, cooldown_until
+        exit_commission = position.shares * fill_price * commission
+        trades.append(_close_position(position, fill_price, dates[bar], bar, reason, dates,
+                                      costs=position.entry_commission + exit_commission))
+        cash += _realise_cash(position, fill_price) - exit_commission
+        position = None
+        cooldown_until = bar + cooldown_bars
 
+    for i in range(n):
+        # ── Orders decided on the previous close fill at this open ──
+        if pending == "EXIT" and position:
+            close_at(_slipped(opens[i], position.direction, selling=True, slippage=slippage), i, "SIGNAL")
+        elif pending == "ENTRY" and position is None:
+            direction = direction_pref if direction_pref != "BOTH" else "LONG"
+            fill = _slipped(opens[i], direction, selling=False, slippage=slippage)
+            shares = _calc_shares(sizing_cfg, cash, fill, trades, sl_cfg, commission)
+            if shares > 0:
+                entry_commission = shares * fill * commission
+                cash -= shares * fill + entry_commission
+                position = Position(direction=direction, entry_bar=i, entry_price=fill,
+                                    shares=shares, entry_commission=entry_commission)
+                _apply_exit_levels(position, sl_cfg, tp_cfg)
+        pending = None
+
+        # ── Stops and targets during the bar ──
+        if position:
+            exit_info = _check_sl_tp(position, opens[i], highs[i], lows[i])
+            if exit_info:
+                fill = exit_info["price"]
+                if exit_info["reason"] == "STOP_LOSS":       # a stop becomes a market order
+                    fill = _slipped(fill, position.direction, selling=True, slippage=slippage)
+                close_at(fill, i, exit_info["reason"])
+            elif position.trailing_stop is not None:
+                trail = (sl_cfg["value"] / 100) if sl_cfg else 0.05
+                if position.direction == "LONG" and highs[i] > (position.trailing_extreme or 0):
+                    position.trailing_extreme = highs[i]
+                    position.trailing_stop = highs[i] * (1 - trail)
+                elif position.direction == "SHORT" and lows[i] < (position.trailing_extreme or float("inf")):
+                    position.trailing_extreme = lows[i]
+                    position.trailing_stop = lows[i] * (1 + trail)
+
+        # ── Equity at this close ──
+        price = closes[i]
+        equity = cash
+        if position:
+            equity += _realise_cash(position, price)
         if equity > peak_equity:
             peak_equity = equity
         dd = peak_equity - equity
         dd_pct = (dd / peak_equity * 100) if peak_equity > 0 else 0.0
-
         equity_curve.append({
             "date": str(dates[i])[:10],
             "equity": round(equity, 2),
@@ -128,58 +213,37 @@ def run_backtest(
             "drawdownPercent": round(dd_pct, 4),
         })
 
-        # ── Check stop-loss / take-profit ──
-        if position:
-            exit_info = _check_sl_tp(position, highs[i], lows[i])
-            if exit_info:
-                trade = _close_position(position, exit_info["price"], dates[i], i, exit_info["reason"], dates)
-                cash += _realise_cash(position, exit_info["price"])
-                trades.append(trade)
-                position = None
-                cooldown_until = i + cooldown_bars
-                continue
+        # ── Signals on this close, for the next open ──
+        if i >= n - 1:
+            continue
+        if position and _evaluate_conditions(exit_cond, indicator_series, i):
+            pending = "EXIT"
+        elif position is None and i > cooldown_until and _evaluate_conditions(entry_cond, indicator_series, i):
+            pending = "ENTRY"
 
-            # Update trailing stop
-            if position.trailing_stop is not None:
-                if position.direction == "LONG" and highs[i] > (position.trailing_extreme or 0):
-                    position.trailing_extreme = highs[i]
-                    position.trailing_stop = highs[i] * (1 - (sl_cfg["value"] / 100 if sl_cfg else 0.05))
-                elif position.direction == "SHORT" and lows[i] < (position.trailing_extreme or float("inf")):
-                    position.trailing_extreme = lows[i]
-                    position.trailing_stop = lows[i] * (1 + (sl_cfg["value"] / 100 if sl_cfg else 0.05))
-
-            # ── Check exit signal ──
-            if _evaluate_conditions(exit_cond, indicator_series, i):
-                trade = _close_position(position, price, dates[i], i, "SIGNAL", dates)
-                cash += _realise_cash(position, price)
-                trades.append(trade)
-                position = None
-                cooldown_until = i + cooldown_bars
-                continue
-
-        # ── Check entry signal ──
-        if position is None and i > cooldown_until and i < n - 1:
-            if _evaluate_conditions(entry_cond, indicator_series, i):
-                direction = direction_pref if direction_pref != "BOTH" else "LONG"
-                shares = _calc_shares(sizing_cfg, cash, price, trades)
-                if shares > 0 and shares * price <= cash:
-                    cash -= shares * price
-                    position = Position(
-                        direction=direction,
-                        entry_bar=i,
-                        entry_price=price,
-                        shares=shares,
-                    )
-                    _apply_exit_levels(position, sl_cfg, tp_cfg)
-
-    # Close remaining position
+    # Close remaining position at the last close
     if position:
-        trade = _close_position(position, closes[-1], dates[-1], n - 1, "END_OF_DATA", dates)
-        cash += _realise_cash(position, closes[-1])
-        trades.append(trade)
+        close_at(_slipped(closes[-1], position.direction, selling=True, slippage=slippage), n - 1, "END_OF_DATA")
+        if equity_curve:
+            last = equity_curve[-1]
+            last["equity"] = round(cash, 2)
+            peak_equity = max(peak_equity, cash)
+            last["drawdown"] = round(peak_equity - cash, 2)
+            last["drawdownPercent"] = round((peak_equity - cash) / peak_equity * 100, 4) if peak_equity > 0 else 0.0
 
     # 4. Compute statistics ----------------------------------------------------
     statistics = _compute_statistics(trades, equity_curve, initial_capital, n)
+    bh_final = _buy_and_hold(opens, closes, initial_capital, commission, slippage)
+    statistics["buyAndHoldReturn"] = round(bh_final - initial_capital, 2)
+    statistics["buyAndHoldReturnPercent"] = round((bh_final - initial_capital) / initial_capital * 100, 2)
+    statistics["costs"] = {"commissionPercent": round(commission * 100, 4),
+                           "slippagePercent": round(slippage * 100, 4),
+                           "commissionPaid": round(sum(t.costs for t in trades), 2)}
+    statistics["fills"] = "next_open"
+    # The dates the prices actually cover. A stock that listed after the chosen start date
+    # is tested from its first day, and the results say so.
+    statistics["dataStart"] = df.index[0].strftime("%Y-%m-%d")
+    statistics["dataEnd"] = df.index[-1].strftime("%Y-%m-%d")
     monthly_returns = _compute_monthly_returns(equity_curve)
 
     # 5. Format indicator data for charts --------------------------------------
@@ -226,22 +290,21 @@ def _trade_to_camel(t: TradeEntry) -> dict:
         "direction":    t.direction,
         "exitReason":   t.exit_reason,
         "holdingBars":  t.holding_bars,
+        "costs":        t.costs,
     }
 
 
 # ── Data fetching ────────────────────────────────────────────────
 
 def _fetch_data(symbol: str, start: str, end: str) -> Optional[pd.DataFrame]:
-    try:
-        ticker = yf.Ticker(symbol)
-        df = ticker.history(start=start, end=end, interval="1d")
-        if df is None or df.empty:
-            return None
-        df.columns = [c.lower() for c in df.columns]
-        df = df[["open", "high", "low", "close", "volume"]].dropna(subset=["close"])
-        return df
-    except Exception:
+    """Daily bars, or None when there are none. Raises when the download itself fails."""
+    ticker = yf.Ticker(symbol)
+    df = ticker.history(start=start, end=end, interval="1d")
+    if df is None or df.empty:
         return None
+    df.columns = [c.lower() for c in df.columns]
+    df = df[["open", "high", "low", "close", "volume"]].dropna(subset=["open", "close"])
+    return df
 
 
 # ── Condition evaluation ─────────────────────────────────────────
@@ -306,7 +369,29 @@ def _eval_rule(rule: dict, indicators: dict[str, pd.Series], bar: int) -> bool:
 
 # ── Position helpers ─────────────────────────────────────────────
 
-def _calc_shares(cfg: dict, cash: float, price: float, past_trades: list[TradeEntry]) -> int:
+def _slipped(price: float, direction: str, *, selling: bool, slippage: float) -> float:
+    """The price a market order gets: worse than `price` by the slippage, in the trade's direction.
+
+    A LONG entry buys and its exit sells; a SHORT entry sells and its exit buys.
+    """
+    sells = selling if direction == "LONG" else not selling
+    return price * (1 - slippage) if sells else price * (1 + slippage)
+
+
+def stop_distance(sl_cfg: Optional[dict], price: float) -> float:
+    """The stop's distance below the entry as a fraction, for PERCENT_RISK sizing. 5% when there is no stop."""
+    if sl_cfg:
+        sl_type = sl_cfg.get("type", "PERCENT")
+        value = float(sl_cfg.get("value", 5) or 0)
+        if sl_type in ("PERCENT", "TRAILING_PERCENT") and value > 0:
+            return value / 100
+        if sl_type == "FIXED_PRICE" and 0 < value < price:
+            return (price - value) / price
+    return 0.05
+
+
+def _calc_shares(cfg: dict, cash: float, price: float, past_trades: list[TradeEntry],
+                 sl_cfg: Optional[dict] = None, commission: float = 0.0) -> int:
     method = cfg.get("method", "PERCENT_PORTFOLIO")
     value = cfg.get("value", 10)
 
@@ -315,23 +400,33 @@ def _calc_shares(cfg: dict, cash: float, price: float, past_trades: list[TradeEn
     elif method == "PERCENT_PORTFOLIO":
         amount = cash * (value / 100)
     elif method == "PERCENT_RISK":
-        amount = min(cash * (value / 100) / 0.05, cash)  # assume 5% SL if not set
+        # Risk `value`% of the account between the entry and the stop.
+        amount = min(cash * (value / 100) / stop_distance(sl_cfg, price), cash)
     elif method == "KELLY_CRITERION":
+        # Half-Kelly from the trades so far, capped at 25% of cash. The first 5 trades use
+        # 10%, since there is nothing to estimate from yet.
         if len(past_trades) < 5:
             amount = cash * 0.1
         else:
             wins = [t for t in past_trades if t.pnl > 0]
             losses = [t for t in past_trades if t.pnl <= 0]
             wr = len(wins) / len(past_trades)
-            avg_w = np.mean([t.pnl_percent for t in wins]) if wins else 0
-            avg_l = np.mean([abs(t.pnl_percent) for t in losses]) if losses else 1
-            kelly = wr - (1 - wr) / (avg_w / avg_l) if avg_l > 0 else 0
-            half_kelly = max(0, min(kelly * 0.5, 0.25))
-            amount = cash * half_kelly
+            if not wins:
+                kelly = 0.0          # no edge to size from
+            elif not losses:
+                kelly = 1.0          # capped below
+            else:
+                avg_w = float(np.mean([t.pnl_percent for t in wins]))
+                avg_l = float(np.mean([abs(t.pnl_percent) for t in losses]))
+                kelly = wr - (1 - wr) / (avg_w / avg_l) if avg_w > 0 and avg_l > 0 else 0.0
+            amount = cash * max(0.0, min(kelly * 0.5, 0.25))
     else:
         amount = cash * 0.1
 
-    return int(amount / price) if price > 0 else 0
+    if price <= 0:
+        return 0
+    # The commission comes on top, and the whole cost has to fit in the cash.
+    return int(min(amount, cash / (1 + commission)) / price)
 
 
 def _apply_exit_levels(pos: Position, sl_cfg: Optional[dict], tp_cfg: Optional[dict]):
@@ -358,18 +453,19 @@ def _apply_exit_levels(pos: Position, sl_cfg: Optional[dict], tp_cfg: Optional[d
             pos.take_profit = tp_val
 
 
-def _check_sl_tp(pos: Position, high: float, low: float) -> Optional[dict]:
+def _check_sl_tp(pos: Position, open_: float, high: float, low: float) -> Optional[dict]:
+    """The stop or target hit during a bar, with its fill. A bar that opens past one fills at the open."""
     effective_stop = pos.trailing_stop if pos.trailing_stop is not None else pos.stop_loss
     if pos.direction == "LONG":
         if effective_stop and low <= effective_stop:
-            return {"price": effective_stop, "reason": "STOP_LOSS"}
+            return {"price": min(open_, effective_stop), "reason": "STOP_LOSS"}
         if pos.take_profit and high >= pos.take_profit:
-            return {"price": pos.take_profit, "reason": "TAKE_PROFIT"}
+            return {"price": max(open_, pos.take_profit), "reason": "TAKE_PROFIT"}
     else:
         if effective_stop and high >= effective_stop:
-            return {"price": effective_stop, "reason": "STOP_LOSS"}
+            return {"price": max(open_, effective_stop), "reason": "STOP_LOSS"}
         if pos.take_profit and low <= pos.take_profit:
-            return {"price": pos.take_profit, "reason": "TAKE_PROFIT"}
+            return {"price": min(open_, pos.take_profit), "reason": "TAKE_PROFIT"}
     return None
 
 
@@ -380,8 +476,10 @@ def _realise_cash(pos: Position, exit_price: float) -> float:
         return pos.shares * (2 * pos.entry_price - exit_price)
 
 
-def _close_position(pos: Position, exit_price: float, exit_date, exit_bar: int, reason: str, dates) -> TradeEntry:
-    pnl = (exit_price - pos.entry_price) * pos.shares if pos.direction == "LONG" else (pos.entry_price - exit_price) * pos.shares
+def _close_position(pos: Position, exit_price: float, exit_date, exit_bar: int, reason: str, dates,
+                    costs: float = 0.0) -> TradeEntry:
+    gross = (exit_price - pos.entry_price) * pos.shares if pos.direction == "LONG" else (pos.entry_price - exit_price) * pos.shares
+    pnl = gross - costs
     pnl_pct = (pnl / (pos.entry_price * pos.shares) * 100) if pos.entry_price * pos.shares > 0 else 0
     entry_date = str(dates[pos.entry_bar])[:10] if pos.entry_bar < len(dates) else ""
     return TradeEntry(
@@ -395,7 +493,17 @@ def _close_position(pos: Position, exit_price: float, exit_date, exit_bar: int, 
         direction=pos.direction,
         exit_reason=reason,
         holding_bars=exit_bar - pos.entry_bar,
+        costs=round(costs, 2),
     )
+
+
+def _buy_and_hold(opens, closes, initial_capital: float, commission: float, slippage: float) -> float:
+    """What the capital ends at when it buys at the first open and sells at the last close, with the same costs."""
+    buy = opens[0] * (1 + slippage)
+    shares = int(initial_capital / (buy * (1 + commission))) if buy > 0 else 0
+    cash = initial_capital - shares * buy * (1 + commission)
+    sell = closes[-1] * (1 - slippage)
+    return cash + shares * sell * (1 - commission)
 
 
 # ── Statistics ───────────────────────────────────────────────────
@@ -405,8 +513,13 @@ def _compute_statistics(trades: list[TradeEntry], equity_curve: list[dict], init
     total_return = final - initial_capital
     total_return_pct = (total_return / initial_capital * 100) if initial_capital > 0 else 0
 
-    years = n_bars / 252
-    cagr = ((final / initial_capital) ** (1 / years) - 1) * 100 if years > 0 and initial_capital > 0 else 0
+    # Calendar time, so a crypto year (365 bars) and a stock year (252) both count as one year.
+    if len(equity_curve) > 1:
+        days = (pd.Timestamp(equity_curve[-1]["date"]) - pd.Timestamp(equity_curve[0]["date"])).days
+    else:
+        days = 0
+    years = days / 365.25
+    cagr = ((final / initial_capital) ** (1 / years) - 1) * 100 if years > 0 and initial_capital > 0 and final > 0 else 0
 
     # Sharpe / Sortino
     equities = [e["equity"] for e in equity_curve]
@@ -426,7 +539,7 @@ def _compute_statistics(trades: list[TradeEntry], equity_curve: list[dict], init
 
     wins = [t for t in trades if t.pnl > 0]
     losses = [t for t in trades if t.pnl <= 0]
-    win_rate = (len(wins) / len(trades) * 100) if trades else 0
+    win_rate = (len(wins) / len(trades) * 100) if trades else None     # None: no trades to judge
     total_wins = sum(t.pnl for t in wins)
     total_losses = abs(sum(t.pnl for t in losses))
     pf = (total_wins / total_losses) if total_losses > 0 else (float("inf") if total_wins > 0 else 0)
@@ -449,12 +562,6 @@ def _compute_statistics(trades: list[TradeEntry], equity_curve: list[dict], init
     bars_in = sum(t.holding_bars for t in trades)
     exposure = (bars_in / n_bars * 100) if n_bars > 0 else 0
 
-    # Buy & hold
-    if equity_curve and len(equity_curve) > 1:
-        first_close = equity_curve[0]["equity"]  # approximate with equity at bar 0
-    else:
-        first_close = initial_capital
-
     return {
         "totalReturn": round(total_return, 2),
         "totalReturnPercent": round(total_return_pct, 2),
@@ -463,7 +570,7 @@ def _compute_statistics(trades: list[TradeEntry], equity_curve: list[dict], init
         "sortinoRatio": round(sortino, 2),
         "maxDrawdown": round(max_dd, 2),
         "maxDrawdownPercent": round(max_dd_pct, 2),
-        "winRate": round(win_rate, 2),
+        "winRate": round(win_rate, 2) if win_rate is not None else None,
         "profitFactor": round(pf, 2) if pf != float("inf") else 9999,
         "totalTrades": len(trades),
         "winningTrades": len(wins),
@@ -478,8 +585,6 @@ def _compute_statistics(trades: list[TradeEntry], equity_curve: list[dict], init
         "consecutiveWins": max_cw,
         "consecutiveLosses": max_cl,
         "exposurePercent": round(exposure, 1),
-        "buyAndHoldReturn": 0,
-        "buyAndHoldReturnPercent": 0,
     }
 
 
