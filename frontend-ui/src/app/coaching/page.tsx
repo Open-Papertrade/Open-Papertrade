@@ -18,7 +18,7 @@ import PatternCard, { type Pattern } from "@/components/coaching/PatternCard";
 import TipCard, { type Tip } from "@/components/coaching/TipCard";
 import CoachChat from "@/components/coaching/CoachChat";
 import { API_HOST } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatWinRate, signPrefix } from "@/lib/utils";
 
 type Tab = "overview" | "patterns" | "tips" | "chat";
 
@@ -26,7 +26,7 @@ interface PortfolioSummary {
   totalTrades: number;
   buys: number;
   sells: number;
-  winRate: number;
+  winRate: number | null;
   totalReturnPct: number;
   realizedPnl: number;
   netWorth: number;
@@ -48,7 +48,7 @@ type CoachingPortfolio =
 
 type CoachingScores =
   | { hasData: false; message: string }
-  | { hasData: true; scores: ScoreData; overall: number; grade: string };
+  | { hasData: true; scores: ScoreData; overall: number | null; grade: string | null; gradeNote?: string | null };
 
 // GET /api/users/coaching/dashboard/
 interface DashboardData {
@@ -175,13 +175,13 @@ export default function CoachingPage() {
                     <StatCard label="Total Trades" value={String(summary.totalTrades)} />
                     <StatCard
                       label="Win Rate"
-                      value={`${summary.winRate}%`}
-                      positive={summary.winRate !== undefined && summary.winRate > 50}
+                      value={formatWinRate(summary.winRate)}
+                      positive={summary.winRate !== null && summary.winRate !== undefined && summary.winRate > 50}
                     />
                     <StatCard
                       label="Return"
-                      value={`${summary.totalReturnPct !== undefined && summary.totalReturnPct >= 0 ? "+" : ""}${summary.totalReturnPct}%`}
-                      positive={summary.totalReturnPct !== undefined && summary.totalReturnPct >= 0}
+                      value={`${signPrefix(summary.totalReturnPct ?? 0)}${summary.totalReturnPct ?? 0}%`}
+                      positive={!summary.totalReturnPct ? undefined : summary.totalReturnPct > 0}
                       signed
                     />
                     <StatCard
@@ -247,6 +247,7 @@ export default function CoachingPage() {
                           scores={scoreData.scores}
                           overall={scoreData.overall}
                           grade={scoreData.grade}
+                          gradeNote={scoreData.gradeNote}
                         />
                       </div>
                     </section>

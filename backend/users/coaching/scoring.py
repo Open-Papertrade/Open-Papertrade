@@ -1,65 +1,99 @@
 """
 Trading behavior scoring across 5 dimensions.
 Produces a radar-chart-friendly score object.
+
+Every dimension starts from a stated base and moves by stated points, one
+factor at a time, so the app can show exactly why a score is what it is. A
+dimension with nothing to judge yet has no score (None) instead of a made-up
+middle value, and the overall grade waits until there is enough history.
 """
 
 from __future__ import annotations
-import math
-from collections import defaultdict
 
 from .money import format_money, holding_value, trade_amount, trade_fx
 
+MIN_TRADES_TO_SCORE = 3
+MIN_TRADES_TO_GRADE = 10
+MIN_SELLS_TO_GRADE = 3
+
+DIMENSIONS = ("riskManagement", "timing", "discipline", "diversification", "performance")
+
+
+class _Dimension:
+    """A score built from a base and named adjustments."""
+
+    def __init__(self, base: int):
+        self.base = base
+        self.factors: list[dict] = []
+
+    def add(self, points: int, text: str):
+        self.factors.append({"text": text, "points": points})
+
+    def note(self, text: str):
+        """A remark that doesn't change the score."""
+        self.factors.append({"text": text, "points": 0})
+
+    def result(self) -> dict:
+        score = _clamp(self.base + sum(f["points"] for f in self.factors))
+        return {"score": score, "base": self.base, "factors": self.factors,
+                "reasons": [f["text"] for f in self.factors]}
+
+    @staticmethod
+    def unscored(why: str) -> dict:
+        return {"score": None, "base": None, "factors": [], "reasons": [why]}
+
+
+
+def _count(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "s")
 
 def compute_trading_score(trades: list[dict], holdings: list[dict], patterns: list[dict],
                           buying_power: float, initial_balance: float, currency: str = 'USD') -> dict:
     """
-    Score user across 5 dimensions (0-100 each):
+    Score user across 5 dimensions (0-100 each, or None when there's nothing to judge yet):
     - Risk Management
     - Timing
     - Discipline
     - Diversification
     - Performance
 
-    Returns dict with scores, overall grade, and reasoning.
+    Returns dict with scores, the overall score and, once there is enough history, a grade.
     """
-    if len(trades) < 3:
+    if len(trades) < MIN_TRADES_TO_SCORE:
         return {
             "hasData": False,
-            "message": "Need at least 3 trades for scoring.",
+            "message": f"Need at least {MIN_TRADES_TO_SCORE} trades for scoring.",
         }
 
     buys = [t for t in trades if t["trade_type"] == "BUY"]
     sells = [t for t in trades if t["trade_type"] == "SELL"]
     sorted_trades = sorted(trades, key=lambda t: t["executed_at"])
 
-    risk = _score_risk_management(trades, holdings, patterns, buying_power, initial_balance)
-    timing = _score_timing(sells, buys)
-    discipline = _score_discipline(sorted_trades, patterns)
-    diversification = _score_diversification(holdings, patterns)
-    performance = _score_performance(sells, buys, buying_power, initial_balance, holdings, currency)
-
     scores = {
-        "riskManagement": risk,
-        "timing": timing,
-        "discipline": discipline,
-        "diversification": diversification,
-        "performance": performance,
+        "riskManagement": _score_risk_management(trades, holdings, patterns, buying_power),
+        "timing": _score_timing(sells, buys),
+        "discipline": _score_discipline(sorted_trades, patterns),
+        "diversification": _score_diversification(holdings),
+        "performance": _score_performance(sells, buys, buying_power, initial_balance, holdings, currency),
     }
 
-    overall = sum(s["score"] for s in scores.values()) / 5
-    grade = _grade(overall)
-
+    scored = [d["score"] for d in scores.values() if d["score"] is not None]
+    overall = round(sum(scored) / len(scored), 1) if scored else None
+    graded = len(trades) >= MIN_TRADES_TO_GRADE and len(sells) >= MIN_SELLS_TO_GRADE
     return {
         "hasData": True,
         "scores": scores,
-        "overall": round(overall, 1),
-        "grade": grade,
+        "overall": overall,
+        "grade": _grade(overall) if graded and overall is not None else None,
+        "gradeNote": None if graded else (
+            f"Early read: a grade needs {MIN_TRADES_TO_GRADE} trades including {MIN_SELLS_TO_GRADE} sells "
+            f"(you have {_count(len(trades), 'trade')}, {_count(len(sells), 'sell')})."
+        ),
     }
 
 
-def _score_risk_management(trades, holdings, patterns, buying_power, initial_balance) -> dict:
-    score = 70  # start at C+
-    reasons = []
+def _score_risk_management(trades, holdings, patterns, buying_power) -> dict:
+    d = _Dimension(70)
 
     # Position sizing consistency
     if len(trades) >= 5:
@@ -67,103 +101,88 @@ def _score_risk_management(trades, holdings, patterns, buying_power, initial_bal
         avg = sum(sizes) / len(sizes)
         cv = (sum((s - avg) ** 2 for s in sizes) / len(sizes)) ** 0.5 / avg if avg > 0 else 0
         if cv < 0.3:
-            score += 15
-            reasons.append("Consistent position sizing")
+            d.add(15, "Consistent position sizing")
         elif cv > 0.8:
-            score -= 15
-            reasons.append("Highly inconsistent position sizes")
+            d.add(-15, "Position sizes vary a lot from trade to trade")
 
     # Cash reserve
     total_invested = sum(holding_value(h) for h in holdings)
     net_worth = buying_power + total_invested
     cash_pct = (buying_power / net_worth * 100) if net_worth > 0 else 100
     if cash_pct > 15:
-        score += 10
-        reasons.append(f"Healthy cash reserve ({cash_pct:.0f}%)")
+        d.add(10, f"Cash reserve of {cash_pct:.0f}%")
     elif cash_pct < 5:
-        score -= 10
-        reasons.append(f"Very low cash ({cash_pct:.0f}%) — vulnerable to opportunities")
+        d.add(-10, f"Only {cash_pct:.0f}% in cash: little room to act on a dip or cut a loser without selling something else")
 
-    # Concentration penalty
-    has_concentration = any(p["id"] == "concentration_risk" for p in patterns)
-    if has_concentration:
-        score -= 15
-        reasons.append("Excessive concentration in single stock")
+    if any(p["id"] == "concentration_risk" for p in patterns):
+        d.add(-15, "Most of the money is in one stock")
 
-    # Pattern penalties
-    danger_patterns = [p for p in patterns if p["severity"] == "danger"]
-    score -= len(danger_patterns) * 10
+    for p in patterns:
+        if p["severity"] == "danger" and p["id"] != "concentration_risk":
+            d.add(-10, f"Warning sign: {p['name']}")
 
-    return {"score": _clamp(score), "reasons": reasons}
+    return d.result()
 
 
 def _score_timing(sells, buys) -> dict:
-    score = 50
-    reasons = []
-
     if not sells:
-        return {"score": 50, "reasons": ["Not enough sells to evaluate timing"]}
+        return _Dimension.unscored("No sells yet: timing is judged on closed trades")
+    d = _Dimension(50)
 
-    # Win rate impact
     winning = 0
     total_win_pct = 0
     total_loss_pct = 0
+    judged = 0
     for sell in sells:
         avg_buy = _avg_buy(buys, sell["symbol"], sell["executed_at"])
         if avg_buy > 0:
+            judged += 1
             pnl_pct = (float(sell["price"]) - avg_buy) / avg_buy * 100
             if pnl_pct > 0:
                 winning += 1
                 total_win_pct += pnl_pct
             else:
                 total_loss_pct += abs(pnl_pct)
+    if not judged:
+        return _Dimension.unscored("No sells with a known buy price yet")
 
-    win_rate = winning / len(sells) * 100 if sells else 0
-
+    win_rate = winning / judged * 100
     if win_rate >= 60:
-        score += 25
-        reasons.append(f"Strong {win_rate:.0f}% win rate")
+        d.add(25, f"{win_rate:.0f}% of sells made money")
     elif win_rate >= 50:
-        score += 10
-        reasons.append(f"Decent {win_rate:.0f}% win rate")
+        d.add(10, f"{win_rate:.0f}% of sells made money")
     elif win_rate < 40:
-        score -= 15
-        reasons.append(f"Low {win_rate:.0f}% win rate — entry timing needs work")
+        d.add(-15, f"Only {win_rate:.0f}% of sells made money")
+    else:
+        d.note(f"{win_rate:.0f}% of sells made money")
 
-    # Win/loss ratio
     avg_win = total_win_pct / winning if winning > 0 else 0
-    avg_loss = total_loss_pct / (len(sells) - winning) if (len(sells) - winning) > 0 else 0
+    losing = judged - winning
+    avg_loss = total_loss_pct / losing if losing > 0 else 0
     if avg_win > 0 and avg_loss > 0:
         ratio = avg_win / avg_loss
         if ratio > 2:
-            score += 15
-            reasons.append(f"Excellent {ratio:.1f}x win/loss ratio")
+            d.add(15, f"Average win is {ratio:.1f}x the average loss")
         elif ratio > 1:
-            score += 5
+            d.add(5, f"Average win is {ratio:.1f}x the average loss")
         elif ratio < 0.5:
-            score -= 15
-            reasons.append(f"Poor {ratio:.1f}x win/loss ratio — losses are bigger than wins")
+            d.add(-15, f"Average loss is {1 / ratio:.1f}x the average win")
 
-    return {"score": _clamp(score), "reasons": reasons}
+    if judged < MIN_SELLS_TO_GRADE:
+        d.note(f"Based on only {judged} sell{'s' if judged != 1 else ''}")
+    return d.result()
 
 
 def _score_discipline(sorted_trades, patterns) -> dict:
-    score = 65
-    reasons = []
+    d = _Dimension(65)
 
-    # Pattern-based deductions
     bad_patterns = {"panic_selling", "revenge_trading", "overtrading", "fomo_buying", "winning_streak_overconfidence"}
-    for p in patterns:
-        if p["id"] in bad_patterns:
-            score -= 10
-            reasons.append(f"Detected: {p['name']}")
-
-    # Positive patterns
     good_patterns = {"improving_trend", "diversification_good"}
     for p in patterns:
-        if p["id"] in good_patterns:
-            score += 10
-            reasons.append(f"{p['name']}")
+        if p["id"] in bad_patterns:
+            d.add(-10, f"Detected: {p['name']}")
+        elif p["id"] in good_patterns:
+            d.add(10, p["name"])
 
     # Trading frequency regularity
     if len(sorted_trades) >= 5:
@@ -175,83 +194,61 @@ def _score_discipline(sorted_trades, patterns) -> dict:
         if avg_gap > 0:
             cv = (sum((g - avg_gap) ** 2 for g in gaps) / len(gaps)) ** 0.5 / avg_gap
             if cv < 0.5:
-                score += 10
-                reasons.append("Consistent trading rhythm")
+                d.add(10, "Steady trading rhythm")
             elif cv > 2:
-                score -= 5
-                reasons.append("Erratic trading frequency")
+                d.add(-5, "Trades come in bursts")
 
-    return {"score": _clamp(score), "reasons": reasons}
+    return d.result()
 
 
-def _score_diversification(holdings, patterns) -> dict:
-    score = 50
-    reasons = []
-
+def _score_diversification(holdings) -> dict:
     n = len(holdings)
     if n == 0:
-        return {"score": 50, "reasons": ["No holdings to evaluate"]}
+        return _Dimension.unscored("No holdings right now")
+    d = _Dimension(50)
 
     if n >= 8:
-        score += 25
-        reasons.append(f"Well-diversified with {n} positions")
+        d.add(25, f"{n} positions")
     elif n >= 5:
-        score += 15
-        reasons.append(f"Decent diversification with {n} positions")
+        d.add(15, f"{n} positions")
     elif n >= 3:
-        score += 5
-        reasons.append(f"Moderate diversification with {n} positions")
+        d.add(5, f"{n} positions")
     else:
-        score -= 10
-        reasons.append(f"Only {n} position(s) — too concentrated")
+        d.add(-10, f"Only {n} position{'s' if n != 1 else ''}")
 
-    # Check max concentration
     total_val = sum(holding_value(h) for h in holdings)
     if total_val > 0:
         max_pct = max(holding_value(h) / total_val * 100 for h in holdings)
         if max_pct < 20:
-            score += 15
-            reasons.append(f"Largest position is only {max_pct:.0f}%")
+            d.add(15, f"Largest position is {max_pct:.0f}% of holdings")
         elif max_pct > 50:
-            score -= 20
-            reasons.append(f"Largest position is {max_pct:.0f}% — very risky")
+            d.add(-20, f"Largest position is {max_pct:.0f}% of holdings")
         elif max_pct > 30:
-            score -= 10
+            d.add(-10, f"Largest position is {max_pct:.0f}% of holdings")
 
-    # Check if all same sector (simplified: check symbol diversity)
-    symbols = set(h["symbol"] for h in holdings)
-    if len(symbols) > 1:
-        score += 5
-
-    return {"score": _clamp(score), "reasons": reasons}
+    return d.result()
 
 
 def _score_performance(sells, buys, buying_power, initial_balance, holdings, currency: str = 'USD') -> dict:
-    score = 50
-    reasons = []
+    if initial_balance <= 0:
+        return _Dimension.unscored("No starting balance to measure against")
+    d = _Dimension(50)
 
-    # Portfolio return
     holdings_val = sum(holding_value(h) for h in holdings)
     net_worth = buying_power + holdings_val
-    return_pct = ((net_worth - initial_balance) / initial_balance * 100) if initial_balance > 0 else 0
+    return_pct = (net_worth - initial_balance) / initial_balance * 100
 
     if return_pct > 20:
-        score += 30
-        reasons.append(f"Excellent {return_pct:.1f}% total return")
+        d.add(30, f"{return_pct:.1f}% total return")
     elif return_pct > 10:
-        score += 20
-        reasons.append(f"Strong {return_pct:.1f}% return")
+        d.add(20, f"{return_pct:.1f}% total return")
     elif return_pct > 0:
-        score += 10
-        reasons.append(f"Positive {return_pct:.1f}% return")
+        d.add(10, f"{return_pct:.1f}% total return")
     elif return_pct > -5:
-        score -= 5
-        reasons.append(f"Slightly negative {return_pct:.1f}% return")
+        d.add(-5, f"{return_pct:.1f}% total return")
     else:
-        score -= 20
-        reasons.append(f"Negative {return_pct:.1f}% return — review your strategy")
+        d.add(-20, f"{return_pct:.1f}% total return")
 
-    # Realized P&L
     realized = 0
     for sell in sells:
         avg = _avg_buy(buys, sell["symbol"], sell["executed_at"])
@@ -259,12 +256,11 @@ def _score_performance(sells, buys, buying_power, initial_balance, holdings, cur
             realized += (float(sell["price"]) - avg) * float(sell["shares"]) * trade_fx(sell)
 
     if realized > 0:
-        score += 10
-        reasons.append(f"Positive realized P&L: {format_money(realized, currency)}")
-    elif realized < -1000:
-        score -= 10
+        d.add(10, f"Realized gains of {format_money(realized, currency)}")
+    elif realized < -0.01 * initial_balance:
+        d.add(-10, f"Realized losses of {format_money(-realized, currency)}")
 
-    return {"score": _clamp(score), "reasons": reasons}
+    return d.result()
 
 
 def _avg_buy(buys, symbol, before_dt) -> float:
