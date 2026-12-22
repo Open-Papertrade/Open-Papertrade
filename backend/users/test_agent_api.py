@@ -10,7 +10,7 @@ import hashlib
 from unittest import mock
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -103,6 +103,8 @@ def fake_market_status(service: FakeStockService):
     return market_status
 
 
+# Most tests rank fresh accounts; the leaderboard minimums have tests of their own.
+@override_settings(LEADERBOARD_MIN_TRADES=0, LEADERBOARD_MIN_DAYS=0)
 class AgentAPITestCase(TestCase):
     def setUp(self):
         cache.clear()       # anonymous throttle counts live in the cache
