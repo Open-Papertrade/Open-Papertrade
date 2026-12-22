@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Optional
@@ -29,7 +31,8 @@ def _progress(cb: Optional[ProgressFn], msg: str):
         try:
             cb(msg)
         except Exception:
-            pass
+            # A broken progress display must not stop the ingest itself.
+            logging.getLogger(__name__).debug('filings: progress callback failed', exc_info=True)
 
 
 def process_filing(
@@ -143,7 +146,8 @@ def process_filing(
         from .bm25 import invalidate_cache
         invalidate_cache()
     except Exception:
-        pass
+        # Search keeps working on the old index until the next restart; worth knowing.
+        logging.getLogger(__name__).warning('filings: keyword index not refreshed', exc_info=True)
 
     return IngestResult(
         filing_id=filing.id,
