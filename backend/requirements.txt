@@ -31,6 +31,10 @@ websockets>=15.0,<17.0
 pyotp==2.9.0
 qrcode[pil]==8.0
 yfinance==1.1.0
+# Exchange calendars (NYSE, BSE): weekends, holidays and early closes, offline.
+# India's holidays are published a year at a time, so upgrade this each year
+# to get the next year's list (until then India falls back to weekday hours).
+exchange_calendars>=4.13.4,<5
 dj-database-url==2.3.0
 psycopg2-binary==2.9.10
 supabase==2.13.0

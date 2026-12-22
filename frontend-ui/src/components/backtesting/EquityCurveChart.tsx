@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { IChartApi, ISeriesApi, ISeriesMarkersPluginApi, Time } from "lightweight-charts";
 import type { EquityPoint, BacktestTradeEntry } from "@/types/backtesting";
 import { chartColors, color, onThemeChange, token } from "@/lib/theme";
 
@@ -56,7 +57,7 @@ export default function EquityCurveChart({
   comparisonLabel,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<any>(null);
+  const chartRef = useRef<IChartApi | null>(null);
   // Unsubscribes the theme listener that re-colours the live chart.
   const themeUnsubRef = useRef<(() => void) | null>(null);
 
@@ -124,11 +125,11 @@ export default function EquityCurveChart({
               const time = normalizeTime(p.date);
               return time && Number.isFinite(p.equity) ? { time, value: p.equity } : null;
             })
-            .filter((x): x is { time: string; value: number } => x !== null) as any
+            .filter((x): x is { time: string; value: number } => x !== null)
         );
 
         // Comparison curve (if provided)
-        let compSeries: any = null;
+        let compSeries: ISeriesApi<"Line"> | null = null;
         if (comparisonCurve && comparisonCurve.length > 0) {
           compSeries = chart.addSeries(LineSeries, {
             color: c.muted,
@@ -142,7 +143,7 @@ export default function EquityCurveChart({
                 const time = normalizeTime(p.date);
                 return time && Number.isFinite(p.equity) ? { time, value: p.equity } : null;
               })
-              .filter((x): x is { time: string; value: number } => x !== null) as any
+              .filter((x): x is { time: string; value: number } => x !== null)
           );
         }
 
@@ -204,14 +205,14 @@ export default function EquityCurveChart({
           markers.sort((a, b) => a.time.localeCompare(b.time));
           return markers;
         };
-        let seriesMarkers: any = null;
+        let seriesMarkers: ISeriesMarkersPluginApi<Time> | null = null;
         const markers = buildMarkers();
         if (markers.length > 0) {
-          seriesMarkers = createSeriesMarkers(equitySeries, markers as any);
+          seriesMarkers = createSeriesMarkers(equitySeries, markers);
         }
 
         // Drawdown area (on separate price scale)
-        let drawdownSeries: any = null;
+        let drawdownSeries: ISeriesApi<"Area"> | null = null;
         if (showDrawdown) {
           drawdownSeries = chart.addSeries(AreaSeries, {
             topColor: c.drawdownTop,
@@ -234,7 +235,7 @@ export default function EquityCurveChart({
                   ? { time, value: -p.drawdownPercent }
                   : null;
               })
-              .filter((x): x is { time: string; value: number } => x !== null) as any
+              .filter((x): x is { time: string; value: number } => x !== null)
           );
         }
 
@@ -254,7 +255,7 @@ export default function EquityCurveChart({
           equitySeries.applyOptions({ topColor: c.accentArea, bottomColor: c.accentFade, lineColor: c.accent });
           compSeries?.applyOptions({ color: c.muted });
           initialLine.applyOptions({ color: c.ruleStrong });
-          seriesMarkers?.setMarkers(buildMarkers() as any);
+          seriesMarkers?.setMarkers(buildMarkers());
           drawdownSeries?.applyOptions({
             topColor: c.drawdownTop,
             bottomColor: c.drawdownBottom,

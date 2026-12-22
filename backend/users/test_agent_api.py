@@ -7,6 +7,7 @@ FakeStockService, so nothing reaches Yahoo Finance or Finnhub.
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 import hashlib
+from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase
@@ -41,6 +42,7 @@ class FakeStockService:
         self.prices = {'AAPL': 150.0, 'MSFT': 400.0, 'TSLA': 250.0, 'SPY': 500.0,
                        'BTC-USD': 90000.0, 'SAP.DE': 120.0}
         self.currencies = {'SAP.DE': 'EUR'}
+        self.asset_types: dict[str, str] = {}
         self.closes: dict[str, dict[date, float]] = {}
         self.market_open = True
 
@@ -53,6 +55,7 @@ class FakeStockService:
             symbol=symbol, price=price, change=0.0, change_percent=0.0, high=price, low=price,
             open=price, previous_close=price, name=f'{symbol} Inc.',
             currency=self.currencies.get(symbol, 'USD'),
+            asset_type=self.asset_types.get(symbol, 'EQUITY'),
         )
         return StockServiceResult(quote=quote, success=True, primary_used=False, errors=[])
 
@@ -90,12 +93,25 @@ class FakeMarket:
         return {d: c for d, c in self.closes.get(symbol, {}).items() if d >= since}
 
 
+def fake_market_status(service: FakeStockService):
+    """Stands in for users.market_hours.market_status: open exactly when `service.market_open`."""
+    def market_status(market, now=None):
+        name = 'India (NSE)' if market == 'IN' else 'US (NYSE)'
+        is_open = service.market_open
+        return {'is_open': is_open, 'reason': f"{name} is {'open' if is_open else 'closed'}",
+                'market_name': name, 'display_hours': '', 'source': 'test'}
+    return market_status
+
+
 class AgentAPITestCase(TestCase):
     def setUp(self):
         cache.clear()       # anonymous throttle counts live in the cache
         self.market = FakeStockService()
         self._saved_service = stock_service_module._stock_service
         stock_service_module._stock_service = self.market
+        market_hours_patch = mock.patch('users.market_hours.market_status', fake_market_status(self.market))
+        market_hours_patch.start()
+        self.addCleanup(market_hours_patch.stop)
         self.anon = APIClient()
 
     def tearDown(self):

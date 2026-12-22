@@ -12,9 +12,12 @@ from decimal import Decimal, ROUND_DOWN
 from django.db import transaction
 from django.utils import timezone
 
+from . import fx
+from .market_hours import is_market_open
 from .models import (
     UserProfile, Trade, Holding, CopyRelationship, CopyTrade, TraderFollow,
 )
+from .trading import TradeRejected, apply_fill, live_quote
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +33,14 @@ def dispatch_copy_trades(source_trade: Trade):
     """
     Called after a leader executes a trade.
     Creates CopyTrade records for all active copiers.
-    Immediate copies are executed inline; delayed copies are saved as PENDING.
+    Immediate copies are executed inline, at the leader's fill price (the same
+    moment's live price). Delayed copies are saved as PENDING and filled at the
+    live price when they come due (see process_pending_copy_trades).
     """
     relationships = CopyRelationship.objects.filter(
         leader=source_trade.user,
         status=CopyRelationship.ACTIVE,
     ).select_related('copier')
-
-    if not relationships.exists():
-        return
 
     for rel in relationships:
         # Skip sell copies if disabled
@@ -65,156 +67,89 @@ def dispatch_copy_trades(source_trade: Trade):
             copy_shares=copy_shares,
         )
 
-        # Execute immediately if no delay
         if delay == timedelta(0):
-            execute_copy_trade(copy_trade)
+            execute_copy_trade(copy_trade, source_trade.price)
 
 
-def execute_copy_trade(copy_trade: CopyTrade):
+def execute_copy_trade(copy_trade: CopyTrade, price: Decimal):
     """
-    Execute a single copy trade on the copier's account.
+    Execute one copy trade on the copier's account at `price`.
+
+    It's paid from, and credited to, the relationship's allocation
+    (remaining_funds), never the copier's buying power: the allocation was set
+    aside from buying power when copying started. A copied SELL sells what the
+    copier holds when that's less than the copy size.
     """
     rel = copy_trade.copy_relationship
-    copier = rel.copier
-    symbol = copy_trade.source_symbol
-    trade_type = copy_trade.source_trade_type
-    shares = copy_trade.copy_shares
-    price = copy_trade.source_price  # use source price for paper trading
-
+    source = copy_trade.source_trade
     try:
-        with transaction.atomic():
-            # Refresh for concurrency
-            copier.refresh_from_db()
-            rel.refresh_from_db()
-
-            if rel.status != CopyRelationship.ACTIVE:
-                _fail_copy(copy_trade, 'Relationship no longer active')
-                return
-
-            if trade_type == 'BUY':
-                total = shares * price
-
-                # Check allocated funds
-                if total > rel.remaining_funds:
-                    _fail_copy(copy_trade, 'Insufficient allocated funds')
-                    return
-
-                # Check copier buying power
-                if total > copier.buying_power:
-                    _fail_copy(copy_trade, 'Insufficient buying power')
-                    return
-
-                # Execute buy
-                copier.buying_power -= total
-                rel.remaining_funds -= total
-                copier.save(update_fields=['buying_power'])
-                rel.save(update_fields=['remaining_funds'])
-
-                # Update or create holding
-                holding, created = Holding.objects.get_or_create(
-                    user=copier, symbol=symbol,
-                    defaults={
-                        'name': copy_trade.source_trade.name if copy_trade.source_trade else symbol,
-                        'shares': Decimal('0'),
-                        'avg_cost': Decimal('0'),
-                        'currency': copy_trade.source_trade.currency if copy_trade.source_trade else 'USD',
-                    }
-                )
-                if not created:
-                    current_value = holding.shares * holding.avg_cost
-                    new_value = current_value + total
-                    new_shares = holding.shares + shares
-                    holding.avg_cost = new_value / new_shares if new_shares > 0 else Decimal('0')
-                    holding.shares = new_shares
-                else:
-                    holding.shares = shares
-                    holding.avg_cost = price
-                holding.save()
-
-                # Create trade record
-                trade = Trade.objects.create(
-                    user=copier,
-                    symbol=symbol,
-                    name=copy_trade.source_trade.name if copy_trade.source_trade else symbol,
-                    trade_type='BUY',
-                    shares=shares,
-                    price=price,
-                    total=total,
-                    currency=copy_trade.source_trade.currency if copy_trade.source_trade else 'USD',
-                )
-
-                _complete_copy(copy_trade, trade, price)
-
-            elif trade_type == 'SELL':
-                # Check if copier holds this stock
-                try:
-                    holding = Holding.objects.get(user=copier, symbol=symbol)
-                except Holding.DoesNotExist:
-                    _skip_copy(copy_trade, 'No holding to sell')
-                    return
-
-                # Sell what we can
-                actual_shares = min(shares, holding.shares)
-                if actual_shares <= 0:
-                    _skip_copy(copy_trade, 'No shares available to sell')
-                    return
-
-                total = actual_shares * price
-
-                copier.buying_power += total
-                rel.remaining_funds += total
-                copier.save(update_fields=['buying_power'])
-                rel.save(update_fields=['remaining_funds'])
-
-                holding.shares -= actual_shares
-                if holding.shares <= 0:
-                    holding.delete()
-                else:
-                    holding.save()
-
-                trade = Trade.objects.create(
-                    user=copier,
-                    symbol=symbol,
-                    name=holding.name,
-                    trade_type='SELL',
-                    shares=actual_shares,
-                    price=price,
-                    total=total,
-                    currency=holding.currency,
-                )
-
-                copy_trade.copy_shares = actual_shares
-                _complete_copy(copy_trade, trade, price)
-
+        fill = apply_fill(
+            rel.copier_id, copy_trade.source_symbol, copy_trade.source_trade_type,
+            copy_trade.copy_shares, price,
+            currency=source.currency if source else 'USD',
+            name=source.name if source else copy_trade.source_symbol,
+            pot_id=rel.pk,
+            sell_up_to=True,
+        )
+    except TradeRejected as rejected:
+        if rejected.code == 'no_position':
+            _skip_copy(copy_trade, 'No holding to sell')
+        elif rejected.code == 'copy_inactive':
+            _fail_copy(copy_trade, 'Relationship no longer active')
+        elif rejected.code == 'insufficient_allocated_funds':
+            _fail_copy(copy_trade, 'Insufficient allocated funds')
+        else:
+            _fail_copy(copy_trade, rejected.message[:200])
+        return
     except Exception as e:
-        logger.exception(f'Copy trade execution failed: {e}')
+        logger.exception('Copy trade execution failed: %s', e)
         _fail_copy(copy_trade, str(e)[:200])
+        return
+
+    copy_trade.copy_shares = fill.trade.shares
+    _complete_copy(copy_trade, fill.trade, fill.trade.price)
 
 
 def mirror_portfolio(copier: UserProfile, leader: UserProfile, allocated_funds: Decimal, trade_delay: str = 'NONE') -> dict:
     """
-    One-click mirror: replicate leader's entire current portfolio.
+    One-click mirror: replicate the leader's current portfolio at today's prices.
+
+    The allocation is set aside from buying power, as when copying starts, and
+    split across the leader's holdings by their current market value. Holdings
+    whose market is closed, or that have no live price, are skipped and listed.
     Returns dict with relationship and list of executed copy trades.
     """
-    with transaction.atomic():
-        copier.refresh_from_db()
+    priced, skipped = [], []
+    for h in Holding.objects.filter(user=leader, shares__gt=0):
+        market = is_market_open('US', h.symbol)
+        if not market['is_open']:
+            skipped.append({'symbol': h.symbol, 'reason': market['reason']})
+            continue
+        quote = live_quote(h.symbol)
+        if quote is None:
+            skipped.append({'symbol': h.symbol, 'reason': 'No live price right now'})
+            continue
+        priced.append((h, quote))
+    if skipped and not priced:
+        return {'error': 'None of this trader\'s holdings can be bought right now: '
+                         + '; '.join(f"{s['symbol']}: {s['reason']}" for s in skipped)}
 
-        if allocated_funds > copier.buying_power:
+    with transaction.atomic():
+        copier = UserProfile.objects.select_for_update().get(pk=copier.pk)
+        rel = CopyRelationship.objects.select_for_update().filter(copier=copier, leader=leader).first()
+        if rel is not None and rel.status == CopyRelationship.ACTIVE:
+            return {'error': 'Already copying this trader'}
+        refund = rel.remaining_funds if rel is not None and rel.status == CopyRelationship.PAUSED else Decimal('0')
+        if allocated_funds > copier.buying_power + refund:
             return {'error': 'Insufficient buying power'}
 
-        # Create or update relationship
-        rel, created = CopyRelationship.objects.get_or_create(
-            copier=copier, leader=leader,
-            defaults={
-                'allocated_funds': allocated_funds,
-                'remaining_funds': allocated_funds,
-                'trade_delay': trade_delay,
-            }
-        )
-        if not created:
-            if rel.status == CopyRelationship.ACTIVE:
-                return {'error': 'Already copying this trader'}
-            # Reactivate
+        if rel is None:
+            rel = CopyRelationship.objects.create(
+                copier=copier, leader=leader,
+                allocated_funds=allocated_funds, remaining_funds=allocated_funds,
+                trade_delay=trade_delay,
+            )
+        else:
             rel.status = CopyRelationship.ACTIVE
             rel.allocated_funds = allocated_funds
             rel.remaining_funds = allocated_funds
@@ -222,102 +157,102 @@ def mirror_portfolio(copier: UserProfile, leader: UserProfile, allocated_funds: 
             rel.stopped_at = None
             rel.save()
 
-        # Ensure follow exists
+        # Set the allocation aside (a paused relationship's leftover comes back first).
+        copier.buying_power += refund - allocated_funds
+        copier.save(update_fields=['buying_power', 'updated_at'])
         TraderFollow.objects.get_or_create(follower=copier, leader=leader)
 
-        # Get leader's holdings
-        leader_holdings = Holding.objects.filter(user=leader)
-        if not leader_holdings.exists():
-            return {'relationship': rel.to_dict(), 'trades': [], 'message': 'Leader has no holdings to mirror'}
-
-        leader_portfolio_value = sum(h.shares * h.avg_cost for h in leader_holdings)
-        if leader_portfolio_value <= 0:
-            return {'relationship': rel.to_dict(), 'trades': [], 'message': 'Leader portfolio value is zero'}
+        # Weigh each holding by its value in the copier's currency: the leader may hold
+        # stocks priced in several currencies, and the allocation is in the copier's.
+        copier_currency = fx.account_currency(copier)
+        valued = []
+        for h, quote in priced:
+            try:
+                price_in_copier_currency = quote.price * fx.rate(quote.currency, copier_currency)
+            except fx.FxUnavailable:
+                skipped.append({'symbol': h.symbol, 'reason': f'No exchange rate for {quote.currency}'})
+                continue
+            valued.append((h, quote, price_in_copier_currency))
+        leader_value = sum(h.shares * price for h, _, price in valued)
+        if leader_value <= 0:
+            return {'relationship': rel.to_dict(), 'trades': [], 'skipped': skipped,
+                    'message': 'Leader has no holdings to mirror'}
 
         executed = []
-        remaining = allocated_funds
-
-        for h in leader_holdings:
-            # Proportional allocation
-            weight = (h.shares * h.avg_cost) / leader_portfolio_value
-            alloc = allocated_funds * weight
-            shares = (alloc / h.avg_cost).quantize(Decimal('1'), rounding=ROUND_DOWN)
-
+        now = timezone.now()
+        for h, quote, price_in_copier_currency in valued:
+            weight = (h.shares * price_in_copier_currency) / leader_value
+            shares = (allocated_funds * weight / price_in_copier_currency).quantize(
+                Decimal('1'), rounding=ROUND_DOWN)
             if shares <= 0:
                 continue
-
-            total = shares * h.avg_cost
-            if total > remaining or total > copier.buying_power:
+            try:
+                fill = apply_fill(copier.pk, h.symbol, 'BUY', shares, quote.price,
+                                  currency=quote.currency, name=h.name or quote.name, pot_id=rel.pk)
+            except TradeRejected as rejected:
+                skipped.append({'symbol': h.symbol, 'reason': rejected.message})
                 continue
-
-            # Execute buy
-            copier.buying_power -= total
-            remaining -= total
-
-            copier_holding, hcreated = Holding.objects.get_or_create(
-                user=copier, symbol=h.symbol,
-                defaults={'name': h.name, 'shares': Decimal('0'), 'avg_cost': Decimal('0'), 'currency': h.currency}
-            )
-            if not hcreated:
-                cv = copier_holding.shares * copier_holding.avg_cost
-                nv = cv + total
-                ns = copier_holding.shares + shares
-                copier_holding.avg_cost = nv / ns if ns > 0 else Decimal('0')
-                copier_holding.shares = ns
-            else:
-                copier_holding.shares = shares
-                copier_holding.avg_cost = h.avg_cost
-            copier_holding.save()
-
-            trade = Trade.objects.create(
-                user=copier, symbol=h.symbol, name=h.name,
-                trade_type='BUY', shares=shares, price=h.avg_cost,
-                total=total, currency=h.currency,
-            )
-
             CopyTrade.objects.create(
                 copy_relationship=rel,
                 source_trade=None,
-                executed_trade=trade,
+                executed_trade=fill.trade,
                 status=CopyTrade.EXECUTED,
-                scheduled_at=timezone.now(),
-                executed_at=timezone.now(),
+                scheduled_at=now,
+                executed_at=now,
                 source_symbol=h.symbol,
                 source_trade_type='BUY',
                 source_shares=h.shares,
-                source_price=h.avg_cost,
+                source_price=quote.price,
                 copy_shares=shares,
-                copy_price=h.avg_cost,
+                copy_price=quote.price,
             )
-            executed.append(trade)
+            executed.append(fill.trade)
 
-        copier.save(update_fields=['buying_power'])
-        rel.remaining_funds = remaining
-        rel.save(update_fields=['remaining_funds'])
-
+        rel.refresh_from_db()
         return {
             'relationship': rel.to_dict(),
             'trades': [{'symbol': t.symbol, 'shares': float(t.shares), 'price': float(t.price)} for t in executed],
             'mirrored': len(executed),
+            'skipped': skipped,
         }
 
 
 def process_pending_copy_trades(user: UserProfile = None):
     """
-    Process all pending copy trades whose scheduled_at has passed.
+    Fill pending (delayed) copy trades whose scheduled_at has passed, at the
+    live price. A copy whose market is closed, or that has no live price yet,
+    stays pending for the next run.
     If user is provided, only process that user's pending trades.
+    Returns the number of copy trades executed, failed or skipped.
     """
     qs = CopyTrade.objects.filter(
         status=CopyTrade.PENDING,
         scheduled_at__lte=timezone.now(),
-    ).select_related('copy_relationship', 'copy_relationship__copier')
+    ).select_related('copy_relationship', 'source_trade').order_by('scheduled_at')
 
     if user:
         qs = qs.filter(copy_relationship__copier=user)
 
     count = 0
+    quotes = {}
     for ct in qs:
-        execute_copy_trade(ct)
+        if ct.copy_relationship.status != CopyRelationship.ACTIVE:
+            _fail_copy(ct, 'Relationship no longer active')
+            count += 1
+            continue
+        if not is_market_open('US', ct.source_symbol)['is_open']:
+            continue
+        if ct.source_symbol not in quotes:
+            quotes[ct.source_symbol] = live_quote(ct.source_symbol)
+        quote = quotes[ct.source_symbol]
+        if quote is None:
+            continue
+        # Lock the row and re-check it, so a second worker (or a dashboard visit) can't fill it twice.
+        with transaction.atomic():
+            locked = CopyTrade.objects.select_for_update().filter(pk=ct.pk, status=CopyTrade.PENDING).first()
+            if locked is None:
+                continue
+            execute_copy_trade(locked, quote.price)
         count += 1
 
     return count
@@ -352,13 +287,18 @@ def get_copy_performance(copier: UserProfile) -> dict:
 
     manual_sells = manual_trades.filter(trade_type='SELL')
     manual_pnl = Decimal('0')
+    copier_currency = fx.account_currency(copier)
     for sell in manual_sells:
         buys = manual_trades.filter(symbol=sell.symbol, trade_type='BUY', executed_at__lte=sell.executed_at)
         if buys.exists():
             total_cost = sum(b.price * b.shares for b in buys)
             total_shares = sum(b.shares for b in buys)
             avg_buy = total_cost / total_shares if total_shares > 0 else Decimal('0')
-            manual_pnl += (sell.price - avg_buy) * sell.shares
+            profit = (sell.price - avg_buy) * sell.shares      # in the stock's currency
+            try:
+                manual_pnl += profit * fx.rate(sell.currency, copier_currency)
+            except fx.FxUnavailable:
+                manual_pnl += profit
 
     return {
         'copyTradesCount': copy_trades_count,
@@ -376,20 +316,27 @@ def _calculate_copy_shares(rel: CopyRelationship, source_trade: Trade) -> Decima
     if not rel.proportional_sizing:
         return source_trade.shares
 
-    # Proportional: based on copier's allocated funds vs leader's portfolio value
-    leader = rel.leader
-    leader_holdings = Holding.objects.filter(user=leader)
-    leader_value = sum(h.shares * h.avg_cost for h in leader_holdings) + leader.buying_power
-    if leader_value <= 0:
+    # Proportional: the copier's allocation as a share of the leader's account value.
+    # The two accounts and the stock may each be in a different currency.
+    from .valuation import value_account
+
+    leader_account = value_account(rel.leader)
+    copier_currency = fx.account_currency(rel.copier)
+    try:
+        allocated = rel.allocated_funds * fx.rate(copier_currency, leader_account.currency)
+        price_for_copier = source_trade.price * fx.rate(source_trade.currency, copier_currency)
+    except fx.FxUnavailable:
+        logger.warning('copy trading: no exchange rate to size a copy of trade %s', source_trade.pk)
+        return Decimal('0')
+    if leader_account.total <= 0 or price_for_copier <= 0:
         return Decimal('0')
 
-    ratio = rel.allocated_funds / leader_value
-    raw_shares = source_trade.shares * ratio
+    raw_shares = source_trade.shares * allocated / leader_account.total
 
     # Apply max trade percent cap
     max_amount = rel.remaining_funds * (rel.max_trade_percent / Decimal('100'))
-    if raw_shares * source_trade.price > max_amount:
-        raw_shares = max_amount / source_trade.price
+    if raw_shares * price_for_copier > max_amount:
+        raw_shares = max_amount / price_for_copier
 
     return raw_shares.quantize(Decimal('1'), rounding=ROUND_DOWN)
 

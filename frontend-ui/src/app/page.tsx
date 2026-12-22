@@ -530,13 +530,13 @@ export default function Dashboard() {
                         <div className="min-w-0">
                           <div className="ticker text-sm">{tx.symbol}</div>
                           <div className="text-xs text-muted tabular-nums whitespace-nowrap">
-                            {tx.shares} shares @ {formatCurrency(tx.price, false)}
+                            {tx.shares} shares @ {formatCurrency(tx.price, false, { sourceCurrency: tx.currency })}
                           </div>
                         </div>
                       </div>
                       <div className="text-right tabular-nums">
                         <div className="text-sm font-medium text-ink">
-                          {tx.type === "BUY" ? "-" : "+"}{formatCurrency(tx.total, false)}
+                          {tx.type === "BUY" ? "-" : "+"}{formatCurrency(tx.total, false, { sourceCurrency: tx.currency })}
                         </div>
                         <div className="text-xs text-muted whitespace-nowrap">{formatDateTime(tx.date)}</div>
                       </div>

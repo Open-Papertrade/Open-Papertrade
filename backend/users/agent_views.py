@@ -55,9 +55,10 @@ Endpoint map (all under /api/users/)
     GET    benchmarks/<key>/leaderboard/
         Top completed runs of a benchmark, by final_score. Public.
 
-A run past its deadline is scored by the first call to any of: agents/me/,
+A run past its deadline is scored by the background worker
+(`manage.py run_worker`), or by the first call to any of: agents/me/,
 agents/me/portfolio/, agents/me/trades/, agents/me/runs/, starting a run,
-or reading the run. Nothing runs on a schedule.
+or reading the run, whichever comes first.
 
 Errors
 ------
@@ -73,7 +74,7 @@ import re
 import secrets
 import uuid
 from datetime import timedelta
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Optional
 
 from django.db import transaction
@@ -88,18 +89,18 @@ from stocks.services import get_stock_service
 
 from .api_key_auth import APIKeyAuthentication
 from .benchmarks import (
-    BENCHMARKS, StockServiceMarketData, describe, score_run, symbol_problem,
+    BENCHMARKS, StockServiceMarketData, describe, symbol_problem,
 )
 from .benchmarks.market import quote_price
+from .benchmarks.runs import finalize_run
 from .market_hours import is_market_open, is_symbol_valid_for_market
 from .models import APIKey, AgentActionLog, BenchmarkRun, Holding, Trade, UserProfile
+from .trading import CENT, TradeRejected, apply_fill, cannot_buy_reason, live_quote, parse_quantity, to_decimal
 
 logger = logging.getLogger(__name__)
 
-CENT = Decimal('0.01')
-PRICE_STEP = Decimal('0.000001')        # Trade.price and Holding.avg_cost keep 6 decimals
-SHARE_STEP = Decimal('0.00000001')      # Trade.shares and Holding.shares keep 8 decimals
-MAX_QUANTITY = Decimal('1000000000')
+_finalize = finalize_run
+
 
 
 # ---------------------------------------------------------------------------
@@ -127,33 +128,8 @@ def _int_param(request, name: str, default: int, low: int, high: int) -> int:
     return max(low, min(value, high))
 
 
-def _decimal(value) -> Optional[Decimal]:
-    """A finite Decimal from user input, or None."""
-    try:
-        number = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
-        return None
-    return number if number.is_finite() else None
-
-
-def _quantity(value) -> Optional[Decimal]:
-    """A positive share quantity with at most 8 decimals, or None."""
-    number = _decimal(value)
-    if number is None or number <= 0 or number > MAX_QUANTITY:
-        return None
-    if number != number.quantize(SHARE_STEP, rounding=ROUND_DOWN):
-        return None
-    return number.quantize(SHARE_STEP)
-
-
-def _live_quote(symbol: str):
-    """A fresh quote for `symbol`, or None. Skips the quote cache, because it prices a trade."""
-    try:
-        result = get_stock_service().get_quote(symbol, skip_cache=True)
-    except Exception:
-        logger.exception('agent_trade: quote failed for %s', symbol)
-        return None
-    return result.quote if quote_price(result) is not None else None
+_decimal = to_decimal
+_quantity = parse_quantity
 
 
 def _money(amount: Decimal) -> float:
@@ -451,6 +427,28 @@ class AgentTradesView(AgentAPIView):
     benchmark run, the benchmark's symbol rules apply as well.
     """
 
+    @staticmethod
+    def _rejected(rejected: TradeRejected, symbol: str, quantity: Decimal) -> Response:
+        extra = rejected.extra
+        if rejected.code == 'insufficient_buying_power':
+            return _error(
+                'insufficient_buying_power',
+                f"This order costs ${extra['cost']:,} and you have ${extra['buying_power']:,} of buying power.",
+                cost=float(extra['cost']),
+                buying_power=float(extra['buying_power']),
+            )
+        if rejected.code == 'no_position':
+            return _error('no_position', f'You hold no {symbol}.')
+        if rejected.code == 'insufficient_shares':
+            return _error(
+                'insufficient_shares',
+                f"You hold {extra['held'].normalize():f} {symbol}, so you cannot sell {quantity.normalize():f}.",
+                held=float(extra['held']),
+            )
+        if rejected.code == 'too_small':
+            return _error('invalid_quantity', f'{quantity} {symbol} is worth less than one cent.')
+        return _error(rejected.code, rejected.message)
+
     def get(self, request):
         agent: UserProfile = request.user
         _close_expired_run(agent)
@@ -481,9 +479,8 @@ class AgentTradesView(AgentAPIView):
         if order_type != 'MARKET':
             return _error(
                 'unsupported_order_type',
-                "Only MARKET orders are supported for agents. Open Papertrade's limit orders are "
-                'filled by the web app while it is open, so nothing would fill an agent\'s limit '
-                'order. Watch the price with get_quote and send a MARKET order when you want to trade.',
+                'Only MARKET orders are supported for agents. Watch the price with get_quote and '
+                'send a MARKET order when you want to trade.',
             )
         if quantity is None:
             return _error(
@@ -517,68 +514,29 @@ class AgentTradesView(AgentAPIView):
             if not valid:
                 return _error('symbol_not_allowed', market_error)
 
-        quote = _live_quote(symbol)
+        quote = live_quote(symbol)
         if quote is None:
             return _error(
                 'no_quote',
                 f'No live price for {symbol}. Check the ticker with search_symbols.',
                 http_status=404,
             )
-        currency = (quote.currency or 'USD').upper()
-        if side == 'BUY' and currency != 'USD':
+        if side == 'BUY' and cannot_buy_reason(quote):
+            return _error('symbol_not_allowed', cannot_buy_reason(quote))
+        if side == 'BUY' and quote.currency != 'USD':
             return _error(
                 'symbol_not_allowed',
-                f'{symbol} is quoted in {currency}. Agent accounts hold US dollars, so they can '
+                f'{symbol} is quoted in {quote.currency}. Agent accounts hold US dollars, so they can '
                 'only buy symbols quoted in USD.',
             )
-        price = Decimal(str(quote.price)).quantize(PRICE_STEP)
-        total = (quantity * price).quantize(CENT, rounding=ROUND_HALF_UP)
-        if total <= 0:
-            return _error('invalid_quantity', f'{quantity} {symbol} is worth less than one cent.')
-        name = (quote.name or symbol)[:200]
+        price = quote.price
 
-        with transaction.atomic():
-            agent = UserProfile.objects.select_for_update().get(pk=agent.pk)
-            if side == 'BUY':
-                if total > agent.buying_power:
-                    return _error(
-                        'insufficient_buying_power',
-                        f'This order costs ${total:,} and you have ${agent.buying_power:,} of buying power.',
-                        cost=float(total),
-                        buying_power=float(agent.buying_power),
-                    )
-                agent.buying_power -= total
-                holding, _ = Holding.objects.select_for_update().get_or_create(
-                    user=agent, symbol=symbol,
-                    defaults={'name': name, 'shares': 0, 'avg_cost': 0, 'currency': currency},
-                )
-                new_shares = holding.shares + quantity
-                holding.avg_cost = ((holding.shares * holding.avg_cost + total) / new_shares).quantize(PRICE_STEP)
-                holding.shares = new_shares
-                holding.name = holding.name or name
-                holding.save()
-            else:
-                holding = Holding.objects.select_for_update().filter(user=agent, symbol=symbol).first()
-                if holding is None or holding.shares <= 0:
-                    return _error('no_position', f'You hold no {symbol}.')
-                if quantity > holding.shares:
-                    return _error(
-                        'insufficient_shares',
-                        f'You hold {holding.shares.normalize():f} {symbol}, so you cannot sell {quantity.normalize():f}.',
-                        held=float(holding.shares),
-                    )
-                agent.buying_power += total
-                holding.shares -= quantity
-                if holding.shares == 0:
-                    holding.delete()
-                    holding = None
-                else:
-                    holding.save()
-            agent.save(update_fields=['buying_power', 'updated_at'])
-            trade = Trade.objects.create(
-                user=agent, symbol=symbol, name=name, trade_type=side,
-                shares=quantity, price=price, total=total, currency=currency,
-            )
+        try:
+            fill = apply_fill(agent.pk, symbol, side, quantity, price,
+                              currency=quote.currency, name=quote.name)
+        except TradeRejected as rejected:
+            return self._rejected(rejected, symbol, quantity)
+        agent, holding, trade = fill.user, fill.holding, fill.trade
 
         logger.info(
             'agent_trade: agent=%s %s %s %s @ %s run=%s',
@@ -793,32 +751,3 @@ def benchmark_leaderboard(request, key: str):
 # ---------------------------------------------------------------------------
 
 
-def _finalize(run: BenchmarkRun, now=None) -> BenchmarkRun:
-    """Score a run, store the result and return the run as stored.
-
-    Called by the finalize endpoint (the agent stops early) and lazily once
-    the deadline has passed. If scoring raises, the run is marked 'failed'
-    with the error instead of surfacing a 500. The update only applies while
-    the run is still open, so two requests can't both close it.
-    """
-    now = now or timezone.now()
-    logger.info("finalize: run=%s", run.id)
-    try:
-        result = score_run(run, StockServiceMarketData(), now=now)
-        fields = {
-            'status': 'complete',
-            'final_portfolio_value': result.portfolio_value,
-            'final_pnl': result.pnl,
-            'final_pnl_pct': result.pnl_pct,
-            'final_score': result.score,
-            'scoring_details': result.details,
-        }
-    except Exception as exc:
-        logger.exception("finalize: scoring raised for run=%s", run.id)
-        fields = {'status': 'failed', 'error': str(exc)[:2000]}
-
-    BenchmarkRun.objects.filter(pk=run.pk, status__in=('pending', 'running')).update(
-        finalized_at=now, **fields,
-    )
-    run.refresh_from_db()
-    return run

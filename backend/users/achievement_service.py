@@ -2,7 +2,6 @@
 Achievement checking and awarding service.
 """
 
-from decimal import Decimal
 from django.utils import timezone
 
 from .models import Achievement, UserAchievement, Trade, Holding, Watchlist
@@ -87,34 +86,7 @@ def award_special_achievement(user, achievement_id):
 
 
 def _calculate_realized_profit(user):
-    """
-    Calculate total realized profit from completed sell trades.
-    Profit = sum of (sell_price - avg_buy_price) * shares for each sell trade.
-    """
-    sell_trades = Trade.objects.filter(user=user, trade_type='SELL')
-    if not sell_trades.exists():
-        return 0
+    """Total realized profit from sells, in US dollars (see stats.trade_stats)."""
+    from .stats import trade_stats
 
-    total_profit = Decimal('0')
-
-    for sell in sell_trades:
-        # Find avg buy price from buy trades for this symbol executed before this sell
-        buy_trades = Trade.objects.filter(
-            user=user,
-            trade_type='BUY',
-            symbol=sell.symbol,
-            executed_at__lte=sell.executed_at,
-        )
-        if not buy_trades.exists():
-            continue
-
-        total_buy_cost = sum(t.price * t.shares for t in buy_trades)
-        total_buy_shares = sum(t.shares for t in buy_trades)
-        if total_buy_shares == 0:
-            continue
-
-        avg_buy_price = total_buy_cost / total_buy_shares
-        profit = (sell.price - avg_buy_price) * sell.shares
-        total_profit += profit
-
-    return float(total_profit)
+    return trade_stats(Trade.objects.filter(user=user))['realizedProfit']

@@ -130,8 +130,8 @@ export default function PublicProfilePage() {
       await userAPI.stopCopyTrading(profile.copyRelationshipId);
       toast.success("Stopped copying", `@${profile.username}: allocated funds returned to your buying power.`);
       fetchProfile();
-    } catch (e: any) {
-      toast.error("Couldn't stop copying", e?.message || "Please try again.");
+    } catch (e) {
+      toast.error("Couldn't stop copying", (e instanceof Error && e.message) || "Please try again.");
     }
     setCopyBusy(false);
   };
@@ -374,7 +374,7 @@ export default function PublicProfilePage() {
             <ProfileFact
               icon={<DollarSign size={13} aria-hidden="true" />}
               label="Initial balance"
-              value={formatCurrency(profile.initialBalance)}
+              value={formatCurrency(profile.initialBalance, false, { sourceCurrency: profile.currency || "USD" })}
             />
           </div>
         </div>
@@ -407,7 +407,7 @@ export default function PublicProfilePage() {
             <span className="label">Realized Profit</span>
             <span className={`figure-lg ${profile.realizedProfit >= 0 ? "up" : "down"}`}>
               {profile.realizedProfit >= 0 ? "+" : ""}
-              {formatCurrency(profile.realizedProfit)}
+              {formatCurrency(profile.realizedProfit, false, { sourceCurrency: "USD" })}
             </span>
           </div>
         </div>

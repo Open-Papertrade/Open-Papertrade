@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Stock, Holding, Transaction, WatchlistItem, PriceAlert, Order, User } from "@/types";
 import { APP_CONFIG } from "@/config/app";
 import { stockAPI, userAPI, StockQuote } from "@/lib/api";
-import { setCurrentCurrency, CURRENCY_SYMBOLS, EXCHANGE_RATES, convertCurrency } from "@/lib/utils";
+import { setCurrentCurrency, setExchangeRates, CURRENCY_SYMBOLS, EXCHANGE_RATES, convertCurrency } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useAchievementToast } from "@/components/AchievementToast";
 import { useXpToast } from "@/components/XpToast";
@@ -70,8 +70,9 @@ interface PortfolioContextType {
   dayGainPercent: number;
 
   // Actions
-  executeTrade: (type: "BUY" | "SELL", symbol: string, name: string, shares: number, price: number, currency?: string) => Promise<boolean>;
-  createLimitOrder: (type: "BUY" | "SELL", symbol: string, name: string, shares: number, limitPrice: number, currency?: string) => Promise<boolean>;
+  /** Market order, filled at the server's live price. */
+  executeTrade: (type: "BUY" | "SELL", symbol: string, name: string, shares: number) => Promise<TradeOutcome>;
+  createLimitOrder: (type: "BUY" | "SELL", symbol: string, name: string, shares: number, limitPrice: number) => Promise<TradeOutcome>;
   cancelLimitOrder: (orderId: string) => Promise<void>;
   addToWatchlist: (symbol: string, name?: string) => Promise<void>;
   removeFromWatchlist: (symbol: string) => Promise<void>;
@@ -89,6 +90,9 @@ interface PortfolioContextType {
 }
 
 const PortfolioContext = createContext<PortfolioContextType | undefined>(undefined);
+
+/** How an order went: the fill (or limit) price, or the server's reason it was refused. */
+export type TradeOutcome = { ok: true; price: number } | { ok: false; error: string };
 
 // Helper to convert API quote to Stock type
 function quoteToStock(quote: StockQuote): Stock {
@@ -172,14 +176,17 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   // Fetch user data from backend. Returns the user's market preference.
   const refreshUserData = useCallback(async (): Promise<string> => {
     try {
-      const [profileRes, holdingsRes, watchlistRes, alertsRes, tradesRes, ordersRes] = await Promise.all([
+      const [profileRes, holdingsRes, watchlistRes, alertsRes, tradesRes, ordersRes, ratesRes] = await Promise.all([
         userAPI.getProfile(),
         userAPI.getHoldings(),
         userAPI.getWatchlist(),
         userAPI.getAlerts(),
-        userAPI.getTrades(20),
+        userAPI.getAllTrades(),
         userAPI.getLimitOrders('PENDING'),
+        // Live exchange rates; the built-in fallback rates stay if this fails.
+        userAPI.getExchangeRates().catch(() => null),
       ]);
+      if (ratesRes?.rates) setExchangeRates(ratesRes.rates);
 
       // Update user profile
       setUser({
@@ -252,7 +259,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       const allSymbols = [...new Set([...holdingSymbols, ...watchlistSymbols, ...alertSymbols])].filter(Boolean);
 
       // Fetch current prices for all symbols immediately
-      let priceMap: Record<string, { price: number; change: number; changePercent: number; currency: string }> = {};
+      const priceMap: Record<string, { price: number; change: number; changePercent: number; currency: string }> = {};
       if (allSymbols.length > 0) {
         try {
           const quotesRes = await stockAPI.getQuotes(allSymbols);
@@ -313,6 +320,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         shares: t.shares,
         price: t.price,
         total: t.total,
+        currency: t.currency || 'USD',
+        settledAmount: t.settledAmount ?? null,
+        settledCurrency: t.settledCurrency ?? null,
       })));
 
       return userMarket;
@@ -418,7 +428,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
           if (shouldFill) {
             // Fire fill request (non-blocking)
-            userAPI.fillLimitOrder(order.id, marketPrice).then((result) => {
+            // The server re-checks the limit against its own live price and fills at that price.
+            userAPI.fillLimitOrder(order.id).then((result) => {
               setUser(prev => ({ ...prev, buyingPower: result.buyingPower }));
               setOrders(prev => prev.filter(o => o.id !== order.id));
               // Refresh holdings
@@ -432,8 +443,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                   currency: h.currency || 'USD',
                 })));
               });
-            }).catch(err => {
-              console.error("Failed to fill limit order:", err);
+            }).catch(() => {
+              // Not filled yet (the live price moved back, or the market is closed). The server's
+              // worker keeps checking, and so does the next refresh.
             });
           }
         }
@@ -505,7 +517,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   );
 
   const executeTrade = useCallback(
-    async (type: "BUY" | "SELL", symbol: string, name: string, shares: number, price: number, currency?: string): Promise<boolean> => {
+    async (type: "BUY" | "SELL", symbol: string, name: string, shares: number): Promise<TradeOutcome> => {
       try {
         // Capture previous XP/level/rank for delta computation
         let prevXp = 0;
@@ -523,8 +535,6 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           name,
           type,
           shares,
-          price,
-          currency,
         });
 
         // Update local state
@@ -557,8 +567,11 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           type,
           symbol,
           shares,
-          price,
+          price: result.trade.price,
           total: result.trade.total,
+          currency: result.trade.currency || 'USD',
+          settledAmount: result.trade.settledAmount ?? null,
+          settledCurrency: result.trade.settledCurrency ?? null,
         };
         setTransactions(prev => [newTransaction, ...prev]);
 
@@ -581,18 +594,19 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           };
         }));
 
-        return true;
+        return { ok: true, price: result.trade.price };
       } catch (err) {
         console.error("Trade failed:", err);
-        setError(err instanceof Error ? err.message : "Trade failed");
-        return false;
+        const message = err instanceof Error ? err.message : "Trade failed";
+        setError(message);
+        return { ok: false, error: message };
       }
     },
     [stocks, crypto, showAchievements, showXpGain]
   );
 
   const createLimitOrder = useCallback(
-    async (type: "BUY" | "SELL", symbol: string, name: string, shares: number, limitPrice: number, currency?: string): Promise<boolean> => {
+    async (type: "BUY" | "SELL", symbol: string, name: string, shares: number, limitPrice: number): Promise<TradeOutcome> => {
       try {
         const result = await userAPI.createLimitOrder({
           symbol,
@@ -600,7 +614,6 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           type,
           shares,
           limitPrice,
-          currency,
         });
 
         // Update buying power
@@ -623,11 +636,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         };
         setOrders(prev => [newOrder, ...prev]);
 
-        return true;
+        return { ok: true, price: result.order.price };
       } catch (err) {
         console.error("Limit order failed:", err);
-        setError(err instanceof Error ? err.message : "Limit order failed");
-        return false;
+        const message = err instanceof Error ? err.message : "Limit order failed";
+        setError(message);
+        return { ok: false, error: message };
       }
     },
     []
@@ -701,10 +715,16 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleAlert = useCallback((alertId: string) => {
-    setAlerts((prev) =>
-      prev.map((a) => (a.id === alertId ? { ...a, enabled: !a.enabled } : a))
-    );
-  }, []);
+    const alert = alerts.find((a) => a.id === alertId);
+    if (!alert) return;
+    const enabled = !alert.enabled;
+    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, enabled } : a)));
+    // Save it, so the server's worker watches (or stops watching) this alert.
+    userAPI.setAlertEnabled(alertId, enabled).catch((err) => {
+      console.error("Failed to update alert:", err);
+      setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, enabled: !enabled } : a)));
+    });
+  }, [alerts]);
 
   const addAlert = useCallback(
     async (symbol: string, condition: "above" | "below", targetPrice: number) => {
@@ -748,9 +768,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       setCurrencySymbol(symbol);
       setExchangeRate(rate);
       setCurrentCurrency({ code: result.currency, symbol, rate });
+      // The server converted the account's cash to the new currency.
+      const convertedBuyingPower = result.buyingPower;
+      if (typeof convertedBuyingPower === "number") {
+        setUser(prev => ({ ...prev, buyingPower: convertedBuyingPower }));
+      }
       toast.success(
         "Currency updated",
-        `Now displaying values in ${result.currency} (${symbol.trim() || result.currency}).`,
+        `Your cash is now held in ${result.currency} (${symbol.trim() || result.currency}), converted at today's rate.`,
       );
     } catch (err) {
       console.error("Failed to update currency:", err);

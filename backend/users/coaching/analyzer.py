@@ -11,6 +11,8 @@ from typing import Optional
 import yfinance as yf
 import pandas as pd
 
+from .money import holding_value, trade_amount, trade_fx
+
 
 def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]) -> dict:
     """
@@ -28,6 +30,7 @@ def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]
         "trade_type": trade_type,
         "price": price,
         "shares": shares,
+        "currency": trade_dict.get("currency") or "USD",   # the stock's own currency
         "executed_at": str(executed_at),
         "timing": {},
         "context": {},
@@ -166,6 +169,10 @@ def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]
 def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_power: float, initial_balance: float) -> dict:
     """
     Comprehensive portfolio analysis for coaching dashboard.
+
+    Money figures are in the account's currency (see money.py). `buying_power`
+    is the account's cash, including money set aside for limit orders and
+    copy trading; `initial_balance` is what the account was given.
     """
     if not user_trades:
         return {"hasData": False, "message": "No trades yet. Make your first trade to get coached!"}
@@ -175,7 +182,7 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
     sells = [t for t in user_trades if t["trade_type"] == "SELL"]
 
     # Portfolio value
-    holdings_value = sum(float(h["shares"]) * float(h["avg_cost"]) for h in holdings)
+    holdings_value = sum(holding_value(h) for h in holdings)
     net_worth = buying_power + holdings_value
     total_return_pct = ((net_worth - initial_balance) / initial_balance * 100) if initial_balance > 0 else 0
 
@@ -186,7 +193,7 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
         avg_buy = _avg_buy_price(user_trades, sell["symbol"], sell["executed_at"])
         if avg_buy > 0:
             pnl = (float(sell["price"]) - avg_buy) * float(sell["shares"])
-            total_realized_pnl += pnl
+            total_realized_pnl += pnl * trade_fx(sell)
             if float(sell["price"]) > avg_buy:
                 winning_sells += 1
 
@@ -206,7 +213,7 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
     symbol_counts = {}
     symbol_values = {}
     for h in holdings:
-        val = float(h["shares"]) * float(h["avg_cost"])
+        val = holding_value(h)
         symbol_values[h["symbol"]] = val
         symbol_counts[h["symbol"]] = float(h["shares"])
 
@@ -234,7 +241,7 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
     avg_hold_days = sum(hold_times) / len(hold_times) if hold_times else 0
 
     # Average trade size
-    avg_trade_size = sum(float(t["total"]) for t in user_trades) / total_trades if total_trades > 0 else 0
+    avg_trade_size = sum(trade_amount(t) for t in user_trades) / total_trades if total_trades > 0 else 0
 
     return {
         "hasData": True,

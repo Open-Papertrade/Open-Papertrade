@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, X, Info } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { IndicatorConfig, IndicatorType } from "@/types/backtesting";
 import { INDICATOR_DEFAULTS } from "@/types/backtesting";
 
@@ -17,7 +17,9 @@ const INDICATOR_TYPES: IndicatorType[] = [
 export default function IndicatorSelector({ indicators, onChange }: Props) {
   const [showAdd, setShowAdd] = useState(false);
 
-  const addIndicator = (type: IndicatorType) => {
+  // Only ever called on click. As a plain function referenced from the .map() below, the React
+  // Compiler treats it as render code and flags Date.now(); useCallback marks it as a callback.
+  const addIndicator = useCallback((type: IndicatorType) => {
     const defaults = INDICATOR_DEFAULTS[type];
     const newInd: IndicatorConfig = {
       id: `${type.toLowerCase()}_${Date.now()}`,
@@ -27,7 +29,7 @@ export default function IndicatorSelector({ indicators, onChange }: Props) {
     };
     onChange([...indicators, newInd]);
     setShowAdd(false);
-  };
+  }, [indicators, onChange]);
 
   const removeIndicator = (id: string) => {
     onChange(indicators.filter((i) => i.id !== id));

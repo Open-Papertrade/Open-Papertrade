@@ -97,6 +97,9 @@ cd ../frontend-ui
 npm install
 cp .env.example .env.local
 npm run dev                           # Terminal 2
+
+# 4. Background worker (new terminal, in backend/ with the venv active)
+python manage.py run_worker           # Terminal 3: fills limit orders, sends price alerts
 ```
 
 Open **http://localhost:3000** and log in / sign up.
@@ -151,6 +154,34 @@ Health check in a new terminal:
 ```bash
 curl http://localhost:8000/api/
 ```
+
+#### Background worker
+
+Run the worker next to the server, in another terminal with the venv active:
+
+```bash
+python manage.py run_worker
+```
+
+Without it, limit orders never fill, price alerts never fire, delayed copy trades never run, and the
+leaderboard has no daily history. It runs these jobs:
+
+| Job | How often | What it does |
+|---|---|---|
+| `fill_limit_orders` | every minute | Fills limit orders at the live price while their market is open; expires old ones |
+| `check_price_alerts` | every minute | Triggers alerts and emails the owner (if email is set up and they want alert emails) |
+| `process_copy_trades` | every minute | Fills delayed copy trades that are due |
+| `finalize_benchmark_runs` | every 5 minutes | Scores agent benchmark runs past their deadline |
+| `take_portfolio_snapshots` | every 15 minutes | Records each trader's portfolio value once a day, after 4:30 PM New York time |
+
+One worker is enough. Every job checks what it changes first, so running it twice does no harm.
+In production, run it as its own always-on process (a second service or dyno, or systemd).
+If you can only use cron, run `python manage.py run_worker --once` every minute instead.
+
+Market holidays and early closes come from the `exchange_calendars` package (NYSE for US symbols,
+BSE for Indian ones). Its data runs about a year ahead, so upgrade it once a year
+(`pip install -U exchange_calendars`). When the data runs out, the app warns in the log and falls back
+to plain weekday hours.
 
 ### Frontend
 
@@ -316,6 +347,9 @@ Outputs recall@k, MRR, faithfulness, and refusal accuracy — see the [FILINGS_G
 ```bash
 # --- Backend (in an activated venv) ---
 python manage.py runserver               # start the API server
+python manage.py run_worker              # start the background worker (limit orders, alerts, copy trades, snapshots)
+python manage.py run_worker --once       # run every job once and exit (for cron)
+python manage.py repair_currency_charges # report accounts overcharged by old trades in another currency (add --apply to fix)
 python manage.py migrate                 # apply migrations
 python manage.py makemigrations          # generate migrations after model changes
 python manage.py createsuperuser         # create an admin user
@@ -345,6 +379,8 @@ npm run typecheck                        # check types without building
 | `Ticker not found on EDGAR` | EDGAR only lists US-registered public companies. Use the URL-paste method for a specific filing. |
 | Frontend shows "Failed to fetch" | Backend not running, or `BACKEND_URL` / `NEXT_PUBLIC_API_URL` pointing elsewhere. Confirm the backend is on `:8000`; if you set `NEXT_PUBLIC_API_URL`, check `CORS_ALLOWED_ORIGINS`. |
 | Ingest job stuck at `pending` | First ingest downloads the embedding model (~90 MB). Watch backend logs. If offline, this hangs — retry when online. |
+| Buying power is far too low after buying stocks priced in another currency | Trades made before currency conversion existed charged the raw number (₹6,678 as $6,678). Back up the database, run `python manage.py repair_currency_charges` to see the correction, then again with `--apply`. It uses today's exchange rate and is safe to run twice. |
+| Limit orders never fill, or price alerts never fire | The background worker isn't running. Start `python manage.py run_worker` next to the server. Limit orders also wait while their market is closed. |
 | Hot-reload changes not showing | `rm -rf frontend-ui/.next` then `npm run dev`. Hard-refresh the browser (`Cmd/Ctrl+Shift+R`). |
 
 For deeper details on the filings pipeline (ingestion, retrieval, agentic loop, evals), see [FILINGS_GUIDE.pdf](FILINGS_GUIDE.pdf).

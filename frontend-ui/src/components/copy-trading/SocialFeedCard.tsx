@@ -1,6 +1,6 @@
 "use client";
 
-interface FeedItem {
+export interface FeedItem {
   id: string;
   trader: { username: string; name: string; avatarUrl: string | null };
   tradeType: string;

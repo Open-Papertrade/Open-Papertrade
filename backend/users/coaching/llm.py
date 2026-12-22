@@ -146,23 +146,24 @@ def generate_coaching_response(
 def generate_trade_review(trade_analysis: dict, context: dict) -> dict:
     """Generate a natural-language review for a specific trade."""
     trade = trade_analysis
+    unit = trade.get("currency") or "USD"      # the stock's own currency
     prompt = (
         f'Review my {trade["trade_type"]} trade on {trade["symbol"]}:\n'
-        f'- Price: ${trade["price"]:.2f}, Shares: {trade["shares"]}\n'
+        f'- Price: {trade["price"]:.2f} {unit}, Shares: {trade["shares"]}\n'
         f'- Timing: {trade.get("timing", {}).get("rangePositionLabel", "unknown")}\n'
     )
 
     if trade.get("context", {}).get("pnl") is not None:
-        prompt += f'- P&L: ${trade["context"]["pnl"]:.2f} ({trade["context"]["pnlPercent"]:.1f}%)\n'
+        prompt += f'- P&L: {trade["context"]["pnl"]:.2f} {unit} ({trade["context"]["pnlPercent"]:.1f}%)\n'
         prompt += f'- Hold time: {trade["context"].get("holdDays", "?")} days\n'
 
     if trade.get("whatIf", {}).get("heldLonger"):
         wif = trade["whatIf"]["heldLonger"]
-        prompt += f'- Max price in 30 days after sell: ${wif["maxPriceAfter30d"]:.2f} (missed {wif["missedUpsidePct"]:.1f}%)\n'
+        prompt += f'- Max price in 30 days after sell: {wif["maxPriceAfter30d"]:.2f} {unit} (missed {wif["missedUpsidePct"]:.1f}%)\n'
 
     if trade.get("whatIf", {}).get("waitedForDip"):
         wif = trade["whatIf"]["waitedForDip"]
-        prompt += f'- Min price in 10 days after buy: ${wif["minPriceNext10d"]:.2f} (could have saved {wif["betterEntryPct"]:.1f}%)\n'
+        prompt += f'- Min price in 10 days after buy: {wif["minPriceNext10d"]:.2f} {unit} (could have saved {wif["betterEntryPct"]:.1f}%)\n'
 
     prompt += f'\nVerdict: {trade["verdict"]} (score: {trade["verdictScore"]}/100)\n'
     prompt += "\nGive me a brief, specific coaching review of this trade. What did I do well? What could I improve?"
@@ -195,7 +196,7 @@ def _build_context_text(context: dict) -> str:
         parts.append(f"  Buys: {summary.get('buys', 0)}, Sells: {summary.get('sells', 0)}")
         parts.append(f"  Win rate: {summary.get('winRate', 0)}%")
         parts.append(f"  Total return: {summary.get('totalReturnPct', 0)}%")
-        parts.append(f"  Realized P&L: ${summary.get('realizedPnl', 0):,.2f}")
+        parts.append(f"  Realized P&L: {summary.get('realizedPnl', 0):,.2f} {context.get('portfolio', {}).get('currency') or 'USD'}")
         parts.append(f"  Trades/week: {summary.get('tradesPerWeek', 0)}")
         parts.append(f"  Avg hold: {summary.get('avgHoldDays', 0)} days")
         parts.append(f"  Holdings: {summary.get('holdingsCount', 0)}")
@@ -227,7 +228,7 @@ def _build_context_text(context: dict) -> str:
         parts.append("RECENT TRADES (last 10):")
         for t in recent[:10]:
             parts.append(f"  {t.get('trade_type', '?')} {t.get('symbol', '?')} "
-                         f"x{t.get('shares', 0)} @ ${float(t.get('price', 0)):.2f} "
+                         f"x{t.get('shares', 0)} @ {float(t.get('price', 0)):.2f} {t.get('currency') or 'USD'} "
                          f"on {str(t.get('executed_at', ''))[:10]}")
         parts.append("")
 
@@ -236,7 +237,8 @@ def _build_context_text(context: dict) -> str:
     if holdings:
         parts.append("CURRENT HOLDINGS:")
         for h in holdings:
-            parts.append(f"  {h.get('symbol', '?')}: {h.get('shares', 0)} shares @ ${float(h.get('avg_cost', 0)):.2f} avg")
+            parts.append(f"  {h.get('symbol', '?')}: {h.get('shares', 0)} shares @ "
+                         f"{float(h.get('avg_cost', 0)):.2f} {h.get('currency') or 'USD'} avg")
         parts.append("")
 
     return "\n".join(parts) if parts else "No trading data available yet."

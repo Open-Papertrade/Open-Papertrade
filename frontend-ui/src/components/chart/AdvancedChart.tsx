@@ -1758,7 +1758,8 @@ function NewsItem({
 }) {
   const date = new Date(article.publishedAt);
   const isValid = !isNaN(date.getTime());
-  const now = Date.now();
+  // The age is measured from when the card mounted, so re-renders don't change it.
+  const [now] = useState(() => Date.now());
   const ageMs = isValid ? now - date.getTime() : 0;
   const ageLabel = !isValid
     ? ""

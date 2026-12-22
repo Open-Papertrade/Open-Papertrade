@@ -12,45 +12,65 @@ import {
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
-import SocialFeedCard from "@/components/copy-trading/SocialFeedCard";
-import CopyRelationshipCard from "@/components/copy-trading/CopyRelationshipCard";
-import { API_HOST } from "@/lib/api";
+import SocialFeedCard, { type FeedItem } from "@/components/copy-trading/SocialFeedCard";
+import CopyRelationshipCard, { type RelData } from "@/components/copy-trading/CopyRelationshipCard";
+import { API_HOST, type TraderFollow } from "@/lib/api";
 
 type Tab = "feed" | "copying" | "followers";
+
+// GET /api/users/copy-trading/
+interface CopyTradingDashboard {
+  relationships: RelData[];
+  following: TraderFollow[];
+  followerCount: number;
+  copierCount: number;
+}
 
 export default function CopyTradingPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("feed");
   const [loading, setLoading] = useState(true);
-  const [dashboard, setDashboard] = useState<any>(null);
-  const [feed, setFeed] = useState<any[]>([]);
-  const [feedLoading, setFeedLoading] = useState(false);
+  const [dashboard, setDashboard] = useState<CopyTradingDashboard | null>(null);
+  const [feed, setFeed] = useState<FeedItem[]>([]);
+  // The feed is fetched on mount, so it starts out loading (as `loading` does).
+  const [feedLoading, setFeedLoading] = useState(true);
 
+  // State is only set in the promise callbacks, so the mount effect below never sets it synchronously.
+  const fetchDashboard = useCallback(
+    () =>
+      fetch(`${API_HOST}/api/users/copy-trading/`, { credentials: "include" })
+        .then(async (res) => {
+          if (res.ok) setDashboard(await res.json());
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false)),
+    [],
+  );
+
+  // Re-fetch after a change, showing the loading state again meanwhile.
   const loadDashboard = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch(`${API_HOST}/api/users/copy-trading/`, { credentials: "include" });
-      if (res.ok) setDashboard(await res.json());
-    } catch {}
-    setLoading(false);
-  }, []);
+    await fetchDashboard();
+  }, [fetchDashboard]);
 
-  const loadFeed = useCallback(async () => {
-    setFeedLoading(true);
-    try {
-      const res = await fetch(`${API_HOST}/api/users/copy-trading/feed/`, { credentials: "include" });
-      if (res.ok) {
-        const d = await res.json();
-        setFeed(d.feed || []);
-      }
-    } catch {}
-    setFeedLoading(false);
-  }, []);
+  const loadFeed = useCallback(
+    () =>
+      fetch(`${API_HOST}/api/users/copy-trading/feed/`, { credentials: "include" })
+        .then(async (res) => {
+          if (res.ok) {
+            const d: { feed: FeedItem[]; total: number } = await res.json();
+            setFeed(d.feed || []);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setFeedLoading(false)),
+    [],
+  );
 
   useEffect(() => {
-    loadDashboard();
+    fetchDashboard();
     loadFeed();
-  }, [loadDashboard, loadFeed]);
+  }, [fetchDashboard, loadFeed]);
 
   const handlePause = async (id: string) => {
     await fetch(`${API_HOST}/api/users/copy-trading/copy/${id}/`, {
@@ -103,7 +123,7 @@ export default function CopyTradingPage() {
         {/* Quick Stats: one strip, four figures */}
         <div className="stat-strip">
           <StatCard label="Following" value={String(following.length)} />
-          <StatCard label="Active Copies" value={String(relationships.filter((r: any) => r.status === "ACTIVE").length)} />
+          <StatCard label="Active Copies" value={String(relationships.filter((r) => r.status === "ACTIVE").length)} />
           <StatCard label="Your Followers" value={String(followerCount)} />
           <StatCard label="Copying You" value={String(copierCount)} />
         </div>
@@ -148,7 +168,7 @@ export default function CopyTradingPage() {
               />
             ) : (
               <div className="panel overflow-hidden">
-                {feed.map((item: any) => (
+                {feed.map((item) => (
                   <SocialFeedCard key={item.id} item={item} />
                 ))}
               </div>
@@ -169,7 +189,7 @@ export default function CopyTradingPage() {
               />
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {relationships.map((r: any) => (
+                {relationships.map((r) => (
                   <CopyRelationshipCard
                     key={r.id}
                     relationship={r}

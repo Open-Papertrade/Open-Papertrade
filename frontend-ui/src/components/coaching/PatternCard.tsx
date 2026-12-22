@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Info, CheckCircle, AlertCircle } from "lucide-react";
 
-interface Pattern {
+export interface Pattern {
   id: string;
   name: string;
   icon: string;

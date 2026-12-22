@@ -13,20 +13,24 @@ import {
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import CopySetupModal from "@/components/copy-trading/CopySetupModal";
-import { API_HOST } from "@/lib/api";
+import type { RelData } from "@/components/copy-trading/CopyRelationshipCard";
+import { API_HOST, type PublicProfile, type TraderFollow } from "@/lib/api";
+
+// An entry from GET /api/users/copy-trading/following/.
+type FollowingEntry = TraderFollow & { copyRelationship: RelData | null };
 
 export default function CopyTraderPage() {
   const router = useRouter();
   const params = useParams();
   const username = params.username as string;
 
-  const [profile, setProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  // Partial: the profile response is stored whatever its status, so fields may be missing.
+  const [profile, setProfile] = useState<Partial<PublicProfile> | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [showModal, setShowModal] = useState<"copy" | "mirror" | null>(null);
-  const [copyHistory, setCopyHistory] = useState<any[]>([]);
-  const [existingRel, setExistingRel] = useState<any>(null);
+  const [copyHistory, setCopyHistory] = useState<unknown[]>([]);
+  const [existingRel, setExistingRel] = useState<RelData | null>(null);
 
   useEffect(() => {
     if (!username) return;
@@ -41,16 +45,14 @@ export default function CopyTraderPage() {
     fetch(`${API_HOST}/api/users/copy-trading/following/`, { credentials: "include" })
       .then((r) => r.json())
       .then((d) => {
-        const follows = d.following || [];
-        const f = follows.find((x: any) => x.leader?.username === username);
+        const follows: FollowingEntry[] = d.following || [];
+        const f = follows.find((x) => x.leader?.username === username);
         if (f) {
           setIsFollowing(true);
           if (f.copyRelationship) setExistingRel(f.copyRelationship);
         }
       })
       .catch(() => {});
-
-    setLoading(false);
   }, [username]);
 
   const handleFollow = async () => {

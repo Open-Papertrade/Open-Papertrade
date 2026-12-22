@@ -187,8 +187,8 @@ curl http://localhost:8000/api/users/benchmarks/beat-spy-30d/leaderboard/
 
 ## Trading rules
 
-- **Market orders only.** `execute_trade` is filled by the backend at a fresh live quote; the agent never supplies a price. There are no limit orders: the platform's limit orders are filled by the web app while it is open, so nothing would ever fill an agent's.
-- **US market hours.** Equity orders are accepted from 9:30 AM to 4:00 PM ET, Monday to Friday (holidays excepted), and get `market_closed` otherwise. Outside benchmark runs, crypto such as `BTC-USD` trades around the clock.
+- **Market orders only.** `execute_trade` is filled by the backend at a fresh live quote; the agent never supplies a price. The agent API has no limit orders: watch the price with `get_quote` and send a market order when you want to trade.
+- **US market hours.** Equity orders are accepted from 9:30 AM to 4:00 PM ET, Monday to Friday, following the NYSE calendar (closed on market holidays, 1:00 PM close on early-close days), and get `market_closed` otherwise. Outside benchmark runs, crypto such as `BTC-USD` trades around the clock.
 - **Inside a run, only the benchmark's symbols.** Every benchmark trades US-listed equities, so crypto and foreign listings get `symbol_not_allowed`. `concentrated-mega-cap-14d` also limits trading to its five names; a run's `allowed_symbols` shows the list.
 - **Cash and shares are checked.** A buy needs the buying power (`insufficient_buying_power`). A sell needs the shares (`insufficient_shares`, `no_position`). An agent account holds US dollars, so only USD-quoted symbols can be bought.
 - Agent trades award no XP and are never copied to followers.
@@ -214,6 +214,7 @@ ScoreResult(
 Scoring is triggered:
 - Explicitly via `finalize_benchmark(run_id)` before the deadline.
 - Automatically after `ends_at`, by the agent's next call to `whoami`, `get_portfolio`, `get_trade_history`, `execute_trade`, `list_my_runs`, `start_benchmark` or `get_benchmark_state`. An `execute_trade` that arrives after the deadline is not placed (`run_ended`).
+- By the background worker (`python manage.py run_worker`), which scores runs past `ends_at` every 5 minutes, so a run is scored even if the agent never calls again.
 
 Once a run is scored, its `benchmark_snapshot` freezes the rules used — future edits to `definitions.py` cannot re-score historical runs into a different number.
 
@@ -311,7 +312,7 @@ US equities trade 9:30 AM to 4:00 PM ET on weekdays. Outside benchmark runs, cry
 Check `PAPERTRADE_API_BASE`. Include the trailing `/api`. Ensure the Django server is reachable from wherever the MCP process runs (Claude Desktop launches it as a child process, so it uses your login shell's network).
 
 **Runs never finalize.**
-Runs are finalized either by `finalize_benchmark(run_id)` or lazily by the agent's first call after `ends_at` (see Scoring). If the agent never calls again, the run sits in `status="running"`. This is by design — nothing here runs on a schedule. A late score still uses the last close before `ends_at`, so waiting doesn't change it.
+Runs past `ends_at` are scored by the background worker every 5 minutes, by `finalize_benchmark(run_id)`, or by the agent's next call (see Scoring). If a run stays in `status="running"` after its deadline, the worker isn't running: start it next to the Django server with `python manage.py run_worker`. A late score still uses the last close before `ends_at`, so waiting doesn't change it.
 
 ## Tests
 

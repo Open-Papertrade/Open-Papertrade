@@ -163,3 +163,20 @@ def send_password_reset_email(user, reset_url):
     text_body = password_reset_email_text(user.name, reset_url)
 
     return send_email(user.email, subject, html_body, text_body)
+
+
+def send_price_alert_email(alert, price):
+    """
+    Tell the alert's owner that it fired.
+    Returns (success: bool, error_message: str | None).
+    """
+    from .models import SiteSettings
+    from .email_templates import price_alert_email_html, price_alert_email_text
+
+    settings = SiteSettings.load()
+    watchlist_url = f'{settings.frontend_url}/watchlist'
+    target = f'{alert.target_price.normalize():f}'
+    price_text = f'{price.normalize():f}' if hasattr(price, 'normalize') else str(price)
+    subject = f'{alert.symbol} price alert - Open Papertrade'
+    args = (alert.user.name, alert.symbol, alert.condition, target, price_text, watchlist_url)
+    return send_email(alert.user.email, subject, price_alert_email_html(*args), price_alert_email_text(*args))

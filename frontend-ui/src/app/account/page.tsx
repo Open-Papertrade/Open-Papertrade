@@ -47,6 +47,7 @@ import {
   API_HOST,
   type UserProfile,
   type UserSettings,
+  type UserSettingsUpdate,
   type UserStats,
   type Achievement,
   type APIKeyInfo,
@@ -224,7 +225,7 @@ export default function AccountPage() {
         name: editName,
         email: editEmail,
         ...(editUsername ? { username: editUsername } : {}),
-      } as any);
+      });
       setProfile({ ...profile, ...updated });
       setIsEditing(false);
       showSuccess("Profile updated successfully");
@@ -297,11 +298,11 @@ export default function AccountPage() {
     }
 
     try {
-      const updates: Record<string, unknown> = { notifications: { [key]: newValue } };
+      const updates: UserSettingsUpdate = { notifications: { [key]: newValue } };
       if (key === 'tradeConfirmations') {
         updates.preferences = { confirmTrades: newValue };
       }
-      await userAPI.updateSettings(updates as any);
+      await userAPI.updateSettings(updates);
     } catch (err) {
       setSettings(settings);
       updateNotificationSettings({ [key]: settings.notifications[key] });
@@ -334,11 +335,11 @@ export default function AccountPage() {
     }
 
     try {
-      const updates: Record<string, unknown> = { preferences: { [key]: newValue } };
+      const updates: UserSettingsUpdate = { preferences: { [key]: newValue } };
       if (key === 'confirmTrades') {
         updates.notifications = { tradeConfirmations: newValue };
       }
-      await userAPI.updateSettings(updates as any);
+      await userAPI.updateSettings(updates);
     } catch (err) {
       setSettings(settings);
       updateTradingSettings({ [key]: settings.preferences[key] });
@@ -360,7 +361,7 @@ export default function AccountPage() {
     updateTradingSettings({ defaultOrderType: type });
 
     try {
-      await userAPI.updateSettings({ preferences: { defaultOrderType: type } } as any);
+      await userAPI.updateSettings({ preferences: { defaultOrderType: type } });
     } catch (err) {
       setSettings(settings);
       updateTradingSettings({ defaultOrderType: settings.preferences.defaultOrderType });

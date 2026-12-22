@@ -12,7 +12,7 @@ Sidebar → **Leaderboard**.
 
 Global rankings across:
 
-* **Return %** — total portfolio return since account creation.
+* **Return %** — what the account is worth now (cash, money set aside for limit orders and copy trading, and holdings at market prices) against what it was given (starting balance plus transfers received, minus transfers sent). Unrealized gains count, and a transfer from a friend isn't a gain.
 * **Win rate** — % of profitable trades.
 * **Trade count** — most active traders.
 * **XP** — accumulated experience points from achievements.

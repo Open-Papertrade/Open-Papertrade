@@ -60,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem("auth_user");
     if (stored) {
       try {
+        // The server render can't read localStorage, so a lazy useState initializer would cause a hydration mismatch.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setUser(JSON.parse(stored));
       } catch {
         localStorage.removeItem("auth_user");

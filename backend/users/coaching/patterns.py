@@ -7,6 +7,8 @@ from __future__ import annotations
 from datetime import timedelta
 from collections import defaultdict
 
+from .money import format_money, holding_value, trade_amount
+
 
 # ── Pattern IDs ──────────────────────────────────────────────────
 
@@ -143,7 +145,8 @@ PATTERN_META = {
 }
 
 
-def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: float) -> list[dict]:
+def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: float,
+                    currency: str = 'USD') -> list[dict]:
     """
     Scan trade history and detect behavioral patterns.
     Returns list of detected patterns with metadata, evidence, and frequency.
@@ -279,10 +282,10 @@ def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: floa
                                           [f'Avg hold: {avg_win_hold:.0f}d (winners) vs {avg_loss_hold:.0f}d (losers)']))
 
     # ── Concentration Risk ──
-    total_invested = sum(float(h["shares"]) * float(h["avg_cost"]) for h in holdings)
+    total_invested = sum(holding_value(h) for h in holdings)
     if total_invested > 0:
         for h in holdings:
-            val = float(h["shares"]) * float(h["avg_cost"])
+            val = holding_value(h)
             pct = val / total_invested * 100
             if pct > 40:
                 detected.append(_make_pattern(CONCENTRATION_RISK, 1, len(holdings),
@@ -291,7 +294,7 @@ def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: floa
 
     # ── Size Inconsistency ──
     if len(trades) >= 5:
-        sizes = [float(t["total"]) for t in trades]
+        sizes = [trade_amount(t) for t in trades]
         avg_size = sum(sizes) / len(sizes)
         if avg_size > 0:
             cv = (sum((s - avg_size) ** 2 for s in sizes) / len(sizes)) ** 0.5 / avg_size
@@ -299,7 +302,8 @@ def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: floa
                 smallest = min(sizes)
                 largest = max(sizes)
                 detected.append(_make_pattern(SIZE_INCONSISTENCY, len(trades), len(trades),
-                                              [f'Trades range from ${smallest:,.0f} to ${largest:,.0f} (CV={cv:.2f})']))
+                                              [f'Trades range from {format_money(smallest, currency)} to '
+                                               f'{format_money(largest, currency)} (CV={cv:.2f})']))
 
     # ── Round Number Bias ──
     round_count = sum(1 for t in trades if float(t["price"]) % 5 < 0.1 or float(t["price"]) % 5 > 4.9)
@@ -316,7 +320,7 @@ def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: floa
                     streak += 1
                     if streak >= 3 and i + 1 < len(sorted_trades):
                         next_trade = sorted_trades[i + 1]
-                        if float(next_trade["total"]) > 1.5 * (sum(float(x["total"]) for x in sorted_trades[:i+1]) / (i + 1)):
+                        if trade_amount(next_trade) > 1.5 * (sum(trade_amount(x) for x in sorted_trades[:i+1]) / (i + 1)):
                             detected.append(_make_pattern(WINNING_STREAK_OVERCONFIDENCE, 1, 1,
                                                           [f'After {streak} wins, next trade was {1.5:.0f}x larger than average']))
                             break
@@ -338,7 +342,7 @@ def detect_patterns(trades: list[dict], holdings: list[dict], buying_power: floa
     if len(holdings) >= 5:
         max_pct = 0
         for h in holdings:
-            val = float(h["shares"]) * float(h["avg_cost"])
+            val = holding_value(h)
             pct = (val / total_invested * 100) if total_invested > 0 else 0
             max_pct = max(max_pct, pct)
         if max_pct < 25:

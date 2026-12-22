@@ -26,6 +26,11 @@ export interface Transaction {
   shares: number;
   price: number;
   total: number;
+  currency: string;  // the currency price and total are in (the stock's own)
+  // What the account paid or received, in the account's currency at the time.
+  // Missing on trades made before currency conversion existed.
+  settledAmount?: number | null;
+  settledCurrency?: string | null;
 }
 
 export interface WatchlistItem {

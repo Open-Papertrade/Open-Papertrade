@@ -304,3 +304,45 @@ Security Notice:
 Need help? Contact our support team anytime.
 © 2026 Open Papertrade. All rights reserved.
 '''
+
+
+# ---------------------------------------------------------------------------
+# Price Alert Email
+# ---------------------------------------------------------------------------
+
+def price_alert_email_html(user_name: str, symbol: str, condition: str, target: str,
+                           price: str, watchlist_url: str) -> str:
+    """A price alert fired: `symbol` went `condition` (above/below) `target`; it's now `price`."""
+    from html import escape
+
+    symbol, target, price = escape(symbol), escape(target), escape(price)
+    direction = 'rose above' if condition == 'above' else 'fell below'
+    content_section = f'''<tr><td style="padding:48px 40px;text-align:center;">
+<h1 style="margin:0 0 16px 0;font-family:'DM Mono',monospace;font-size:28px;font-weight:700;letter-spacing:1px;color:#FFFFFF;">
+{symbol} {direction} {target}
+</h1>
+<p style="margin:0 0 32px 0;font-family:'DM Mono',monospace;font-size:14px;line-height:1.6;color:#8E8E93;max-width:440px;display:inline-block;">
+Your price alert for {symbol} was triggered. The last price was {price}. The alert is now off; turn it back on from your watchlist to watch for the next move.
+</p>
+{_cta_button('OPEN WATCHLIST', watchlist_url)}
+</td></tr>'''
+    return _base_layout(_header() + content_section + _divider() + _footer())
+
+
+def price_alert_email_text(user_name: str, symbol: str, condition: str, target: str,
+                           price: str, watchlist_url: str) -> str:
+    direction = 'rose above' if condition == 'above' else 'fell below'
+    return f'''OPEN PAPERTRADE
+
+{symbol} {direction} {target}
+
+Your price alert for {symbol} was triggered. The last price was {price}.
+The alert is now off; turn it back on from your watchlist to watch for the next move.
+
+Open your watchlist: {watchlist_url}
+
+---
+
+You get these emails because price alert notifications are on in your settings.
+© 2026 Open Papertrade. All rights reserved.
+'''

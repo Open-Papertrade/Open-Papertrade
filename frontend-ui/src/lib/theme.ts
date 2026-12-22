@@ -95,6 +95,8 @@ export function onThemeChange(callback: () => void): () => void {
 export function useChartColors(): ChartColors | null {
   const [colors, setColors] = useState<ChartColors | null>(null);
   useEffect(() => {
+    // The server render can't read computed styles, so the colours start null and are read here after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setColors(chartColors());
     return onThemeChange(() => setColors(chartColors()));
   }, []);

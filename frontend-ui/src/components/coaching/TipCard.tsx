@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-interface Tip {
+export interface Tip {
   id: string;
   priority: number;
   title: string;

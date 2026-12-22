@@ -82,8 +82,8 @@ export default function CopyTradesModal({ open, onClose, trader, onSuccess }: Pr
       );
       onSuccess();
       onClose();
-    } catch (e: any) {
-      toast.error("Couldn't start copy trading", e?.message || "Please try again.");
+    } catch (e) {
+      toast.error("Couldn't start copy trading", (e instanceof Error && e.message) || "Please try again.");
     }
     setSubmitting(false);
   };

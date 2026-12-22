@@ -1,6 +1,7 @@
 """
-Management command to process pending copy trades.
-Run via cron every 5 minutes: python manage.py process_copy_trades
+Management command to process pending copy trades once.
+The background worker (python manage.py run_worker) already does this every
+minute; use this command only to run it by hand.
 """
 
 from django.core.management.base import BaseCommand

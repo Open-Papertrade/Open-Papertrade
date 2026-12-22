@@ -24,6 +24,7 @@ class StockQuote:
     name: Optional[str] = None
     provider: str = "unknown"
     currency: str = "USD"  # Currency the price is quoted in
+    asset_type: str = "EQUITY"  # Yahoo's quoteType: EQUITY, ETF, INDEX, CRYPTOCURRENCY, ...
 
     def to_dict(self) -> dict:
         return {
@@ -40,6 +41,7 @@ class StockQuote:
             "name": self.name,
             "provider": self.provider,
             "currency": self.currency,
+            "type": self.asset_type,
         }
 
 
