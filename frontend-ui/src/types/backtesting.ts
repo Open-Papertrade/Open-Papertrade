@@ -91,9 +91,19 @@ export interface StrategyConfig {
   stopLoss?: StopLossConfig;
   takeProfit?: TakeProfitConfig;
   tradeDirection: TradeDirection;
+  /** Not used: the engine holds one position at a time. Kept so older saved strategies still load. */
   maxOpenPositions?: number;
   cooldownBars?: number; // bars to wait after exit before re-entry
+  /** What each fill costs, in percent of its value. Defaults: 0.1% commission, 0.05% slippage. */
+  costs?: TradingCosts;
 }
+
+export interface TradingCosts {
+  commissionPercent: number;
+  slippagePercent: number;
+}
+
+export const DEFAULT_COSTS: TradingCosts = { commissionPercent: 0.1, slippagePercent: 0.05 };
 
 export interface Strategy {
   id: string;
@@ -137,7 +147,8 @@ export interface BacktestStatistics {
   sortinoRatio: number;
   maxDrawdown: number;
   maxDrawdownPercent: number;
-  winRate: number;
+  /** Share of trades that made money; null when there were no trades. */
+  winRate: number | null;
   profitFactor: number;
   totalTrades: number;
   winningTrades: number;
@@ -152,8 +163,16 @@ export interface BacktestStatistics {
   consecutiveWins: number;
   consecutiveLosses: number;
   exposurePercent: number;  // % of time in market
+  /** Buying at the first open and selling at the last close, with the same costs. */
   buyAndHoldReturn: number;
   buyAndHoldReturnPercent: number;
+  /** The costs this run used and the commission it paid. Missing on runs saved before costs existed. */
+  costs?: TradingCosts & { commissionPaid: number };
+  /** "next_open": signals fill at the next bar's open. Missing on older runs, which filled on the signal's close. */
+  fills?: string;
+  /** The first and last day with prices. Later than the chosen start for a recent listing. */
+  dataStart?: string;
+  dataEnd?: string;
 }
 
 export interface MonthlyReturn {

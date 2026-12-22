@@ -15,6 +15,7 @@ import Sidebar from "@/components/Sidebar";
 import CopySetupModal from "@/components/copy-trading/CopySetupModal";
 import type { RelData } from "@/components/copy-trading/CopyRelationshipCard";
 import { API_HOST, type PublicProfile, type TraderFollow } from "@/lib/api";
+import { formatCurrency, formatWinRate } from "@/lib/utils";
 
 // An entry from GET /api/users/copy-trading/following/.
 type FollowingEntry = TraderFollow & { copyRelationship: RelData | null };
@@ -31,19 +32,28 @@ export default function CopyTraderPage() {
   const [showModal, setShowModal] = useState<"copy" | "mirror" | null>(null);
   const [copyHistory, setCopyHistory] = useState<unknown[]>([]);
   const [existingRel, setExistingRel] = useState<RelData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!username) return;
+    // The page remounts per trader (its route changes), so loadError starts out empty.
 
     // Load public profile
     fetch(`${API_HOST}/api/users/profile/${username}/public/`, { credentials: "include" })
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (r.status === 404) throw new Error(`No trader is called @${username}.`);
+        if (!r.ok) throw new Error("This trader's profile didn't load. Try again in a moment.");
+        return r.json();
+      })
       .then((d) => setProfile(d))
-      .catch(() => {});
+      .catch((e: Error) => setLoadError(e.message || "This trader's profile didn't load."));
 
     // Check follow status
     fetch(`${API_HOST}/api/users/copy-trading/following/`, { credentials: "include" })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((d) => {
         const follows: FollowingEntry[] = d.following || [];
         const f = follows.find((x) => x.leader?.username === username);
@@ -52,7 +62,7 @@ export default function CopyTraderPage() {
           if (f.copyRelationship) setExistingRel(f.copyRelationship);
         }
       })
-      .catch(() => {});
+      .catch(() => setLoadError((prev) => prev ?? "Couldn't check whether you already follow or copy this trader."));
   }, [username]);
 
   const handleFollow = async () => {
@@ -93,7 +103,10 @@ export default function CopyTraderPage() {
               <h1 className="page-title">
                 {profile?.name || username}
               </h1>
-              <p className="page-sub">@{username}</p>
+              <p className="page-sub">
+                @{username}
+                {profile?.isDemo && <span className="tag ml-2">Demo account</span>}
+              </p>
             </div>
           </div>
 
@@ -142,11 +155,17 @@ export default function CopyTraderPage() {
           </div>
         </header>
 
+        {loadError && (
+          <p role="alert" className="notice notice-error">
+            {loadError}
+          </p>
+        )}
+
         {/* Profile Stats */}
         {profile && (
           <div className="stat-strip">
             <ProfileStat label="Total Trades" value={String(profile.totalTrades ?? 0)} />
-            <ProfileStat label="Win Rate" value={`${profile.winRate ?? 0}%`} />
+            <ProfileStat label="Win Rate" value={formatWinRate(profile.winRate)} />
             <ProfileStat
               label="Return"
               value={`${(profile.portfolioReturn ?? 0) >= 0 ? "+" : ""}${(profile.portfolioReturn ?? 0).toFixed(1)}%`}
@@ -177,13 +196,13 @@ export default function CopyTraderPage() {
               <div className="flex flex-col gap-1">
                 <span className="label">Allocated</span>
                 <span className="text-sm tabular-nums font-semibold text-ink">
-                  ${existingRel.allocatedFunds?.toLocaleString()}
+                  {formatCurrency(existingRel.allocatedFunds ?? 0)}
                 </span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="label">Remaining</span>
                 <span className="text-sm tabular-nums font-semibold text-ink-2">
-                  ${existingRel.remainingFunds?.toLocaleString()}
+                  {formatCurrency(existingRel.remainingFunds ?? 0)}
                 </span>
               </div>
               <div className="flex flex-col gap-1">

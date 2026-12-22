@@ -38,6 +38,10 @@ from .valuation import value_account
 D = Decimal
 
 
+# The fixed rates the currency tests use, presented as coming from a live source.
+TRUSTED_RATES = {'source': 'test', 'label': 'Test rates', 'asOf': None, 'trusted': True}
+
+
 class PeopleTestCase(AgentAPITestCase):
     """People (not agents) trading through the web app's endpoints."""
 
@@ -427,7 +431,7 @@ class ValuationAndLeaderboardTests(PeopleTestCase):
                              t(4, 'SELL', 5, 140)])
         # Both sells are measured against the average of every buy before them, 150.
         self.assertEqual(stats, {'realizedProfit': 100.0, 'realizedProfitCurrency': 'USD',
-                                 'totalTrades': 4, 'winRate': 50.0})
+                                 'totalTrades': 4, 'closedTrades': 2, 'winRate': 50.0})
 
     def test_snapshots_are_taken_once_a_day_after_the_close(self):
         casey, client = self.person('casey')
@@ -462,6 +466,9 @@ class CoachingCurrencyTests(PeopleTestCase):
                              return_value={'USD': 1.0, 'INR': 80.0})
         patcher.start()
         self.addCleanup(patcher.stop)
+        trusted = mock.patch('stocks.services.CurrencyExchangeService.get_rate_info', return_value=TRUSTED_RATES)
+        trusted.start()
+        self.addCleanup(trusted.stop)
         self.market.prices.update({'RELIANCE.NS': 1335.6, 'AMD': 416.69, 'NVDA': 125.0})
         self.market.currencies.update({'RELIANCE.NS': 'INR'})
         self.casey, self.client_ = self.person('casey')
@@ -510,6 +517,11 @@ class CurrencyTestCase(PeopleTestCase):
         patcher = mock.patch('stocks.services.CurrencyExchangeService.get_rates', return_value=self.rates)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.rate_info = dict(TRUSTED_RATES)
+        trusted = mock.patch('stocks.services.CurrencyExchangeService.get_rate_info',
+                             side_effect=lambda: self.rate_info)
+        trusted.start()
+        self.addCleanup(trusted.stop)
         self.market.prices.update({'RELIANCE.NS': 1335.6, 'AMD': 416.69})
         self.market.currencies.update({'RELIANCE.NS': 'INR'})
         # Sam holds dollars and trades Indian stocks; Ravi holds rupees and trades US stocks.

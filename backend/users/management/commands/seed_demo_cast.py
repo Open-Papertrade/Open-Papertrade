@@ -7,6 +7,10 @@ Usage:
 
 Idempotent — safe to re-run. Only touches users whose usernames match the
 predefined DEMO cast below; real users are never modified.
+
+Every account it makes is marked is_demo: it is labelled "Demo account" where
+others see it, and it stays off the leaderboard unless SHOW_DEMO_ACCOUNTS=true
+(set that while recording).
 """
 
 import random
@@ -258,6 +262,7 @@ class Command(BaseCommand):
                 initial_balance=Decimal('100000.00'),
                 plan='PRO',
                 xp=entry['xp'],
+                is_demo=True,
                 created_at=now - timedelta(days=entry['created_days_ago']),
             )
             level, rank = self._rank_for(entry['xp'])
@@ -511,6 +516,7 @@ class Command(BaseCommand):
         self.stdout.write('    2. Log in as "maria-pro" to see the "leader" perspective')
         self.stdout.write('       → 5 copiers mirroring your trades')
         self.stdout.write('    3. Log in as "leo-daytrade" to top the leaderboard')
+        self.stdout.write('  These are demo accounts: the leaderboard shows them only with SHOW_DEMO_ACCOUNTS=true.')
         self.stdout.write('')
         self.stdout.write('  To reset: python manage.py seed_demo_cast')
         self.stdout.write(self.style.SUCCESS('=' * 72))

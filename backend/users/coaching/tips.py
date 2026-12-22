@@ -23,6 +23,16 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
     score_data = scores if scores.get("hasData") else {}
     score_values = score_data.get("scores", {})
 
+    def dim(name):
+        """A dimension's score, or None when it has nothing to judge yet."""
+        return (score_values.get(name) or {}).get("score")
+
+    def below(name, limit):
+        return dim(name) is not None and dim(name) < limit
+
+    def above(name, limit):
+        return dim(name) is not None and dim(name) > limit
+
     # ── Priority 1: Critical issues ──
 
     # No sells yet
@@ -33,7 +43,7 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
                          "risk"))
 
     # Very low win rate
-    if summary.get("winRate", 0) < 30 and summary.get("sells", 0) >= 5:
+    if summary.get("winRate") is not None and summary["winRate"] < 30 and summary.get("sells", 0) >= 5:
         tips.append(_tip("low_win_rate", 1, "Your Win Rate Needs Attention",
                          f'Only {summary["winRate"]:.0f}% of your sells are profitable. Consider: '
                          f'(1) Being more selective with entries, (2) Setting wider stop-losses, (3) Holding winners longer.',
@@ -57,14 +67,14 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
                          "risk"))
 
     # Low diversification score
-    if score_values.get("diversification", {}).get("score", 100) < 40:
+    if below("diversification", 40):
         tips.append(_tip("diversify", 2, "Diversify Your Portfolio",
                          f'You only hold {summary.get("holdingsCount", 0)} position(s). '
                          f'Spread your capital across 5-10 stocks in different sectors to reduce risk.',
                          "risk"))
 
     # Low risk management score
-    if score_values.get("riskManagement", {}).get("score", 100) < 40:
+    if below("riskManagement", 40):
         tips.append(_tip("risk_mgmt", 2, "Improve Risk Management",
                          "Your risk management score is low. Key steps: (1) Never risk more than 5% of portfolio on one trade, "
                          "(2) Always set a stop-loss before entering, (3) Keep 10-20% in cash for opportunities.",
@@ -81,8 +91,9 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
     # Overtrading
     if summary.get("tradesPerWeek", 0) > 15:
         tips.append(_tip("slow_down", 3, "Slow Down Your Trading",
-                         f'You\'re averaging {summary["tradesPerWeek"]:.0f} trades/week. Research shows that less frequent, '
-                         f'more deliberate trading tends to outperform hyperactive trading. Try limiting to 3-5 trades per week.',
+                         f'You\'re making about {summary["tradesPerWeek"]:.0f} trades a week. At a real broker each one '
+                         f'costs commission and spread, and quick trades often react to noise. Try a weekly limit and '
+                         f'write down why you take each trade.',
                          "discipline"))
 
     # Very short hold times
@@ -93,7 +104,7 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
                          "timing"))
 
     # Good performance but could improve timing
-    if score_values.get("performance", {}).get("score", 0) > 60 and score_values.get("timing", {}).get("score", 0) < 50:
+    if above("performance", 60) and below("timing", 50):
         tips.append(_tip("better_entries", 3, "Your Results Are Good — Timing Could Be Better",
                          "You're making money, but your entry/exit timing has room for improvement. "
                          "Consider using limit orders and waiting for pullbacks instead of buying at market.",
@@ -108,9 +119,9 @@ def generate_tips(portfolio_analysis: dict, patterns: list[dict], scores: dict) 
                              p["advice"], "positive"))
 
     # High overall score
-    if score_data.get("overall", 0) >= 75:
+    if score_data.get("grade") and (score_data.get("overall") or 0) >= 75:
         tips.append(_tip("doing_great", 4, "You're Trading Well",
-                         f'Your overall score is {score_data["overall"]:.0f}/100 ({score_data.get("grade", "?")}). '
+                         f'Your overall score is {score_data["overall"]:.0f}/100 ({score_data["grade"]}). '
                          f'Focus on consistency — keep doing what works and avoid big bets that could undo your progress.',
                          "positive"))
 

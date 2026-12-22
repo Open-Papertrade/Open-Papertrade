@@ -6,6 +6,8 @@ import type { BacktestTradeEntry } from "@/types/backtesting";
 
 interface Props {
   trades: BacktestTradeEntry[];
+  /** The tested stock's currency sign. */
+  currencySymbol?: string;
 }
 
 type SortKey = "entryDate" | "exitDate" | "pnl" | "pnlPercent" | "holdingBars";
@@ -44,7 +46,7 @@ function sentence(v: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
-export default function TradeLogTable({ trades }: Props) {
+export default function TradeLogTable({ trades, currencySymbol = "$" }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("entryDate");
   const [sortAsc, setSortAsc] = useState(false);
   const [page, setPage] = useState(0);
@@ -160,8 +162,8 @@ export default function TradeLogTable({ trades }: Props) {
               {sortHeader("Entry", "entryDate")}
               {sortHeader("Exit", "exitDate")}
               <th scope="col">Dir</th>
-              <th scope="col" className="num">Entry $</th>
-              <th scope="col" className="num">Exit $</th>
+              <th scope="col" className="num">Entry price</th>
+              <th scope="col" className="num">Exit price</th>
               <th scope="col" className="num">Shares</th>
               {sortHeader("P/L $", "pnl", "right")}
               {sortHeader("P/L %", "pnlPercent", "right")}
@@ -194,10 +196,10 @@ export default function TradeLogTable({ trades }: Props) {
                     )}
                   </td>
                   <td className="num">
-                    {toNum(t.entryPrice) === null ? <span className="text-muted">{NA}</span> : `$${fmt(t.entryPrice, 2)}`}
+                    {toNum(t.entryPrice) === null ? <span className="text-muted">{NA}</span> : `${currencySymbol}${fmt(t.entryPrice, 2)}`}
                   </td>
                   <td className="num">
-                    {toNum(t.exitPrice) === null ? <span className="text-muted">{NA}</span> : `$${fmt(t.exitPrice, 2)}`}
+                    {toNum(t.exitPrice) === null ? <span className="text-muted">{NA}</span> : `${currencySymbol}${fmt(t.exitPrice, 2)}`}
                   </td>
                   <td className="num">
                     {toNum(t.shares) ?? <span className="text-muted">{NA}</span>}

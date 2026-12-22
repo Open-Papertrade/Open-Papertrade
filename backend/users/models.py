@@ -184,6 +184,9 @@ class UserProfile(models.Model):
     # Free-text label the developer picks: "gpt-4o", "claude-3-5-sonnet",
     # "my-custom-fine-tune". Used for grouping on the agent leaderboard.
     agent_model = models.CharField(max_length=100, blank=True, default='')
+    # Made by a seed command to show the app off. Labelled as such wherever other
+    # people see it, and left off the leaderboard unless SHOW_DEMO_ACCOUNTS is on.
+    is_demo = models.BooleanField(default=False)
 
     @property
     def is_authenticated(self):
@@ -659,7 +662,7 @@ class TraderFollow(models.Model):
         return {
             "id": str(self.id),
             "follower": {"id": str(self.follower_id), "username": self.follower.username, "name": self.follower.name, "avatarUrl": self.follower.avatar_url},
-            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url},
+            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url, "isDemo": self.leader.is_demo},
             "feedDelay": self.feed_delay,
             "createdAt": self.created_at.isoformat(),
         }
@@ -696,7 +699,7 @@ class CopyRelationship(models.Model):
         return {
             "id": str(self.id),
             "copier": {"id": str(self.copier_id), "username": self.copier.username, "name": self.copier.name},
-            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url},
+            "leader": {"id": str(self.leader_id), "username": self.leader.username, "name": self.leader.name, "avatarUrl": self.leader.avatar_url, "isDemo": self.leader.is_demo},
             "status": self.status,
             "allocatedFunds": float(self.allocated_funds),
             "remainingFunds": float(self.remaining_funds),
@@ -973,3 +976,119 @@ class AgentActionLog(models.Model):
             'kind': self.kind,
             'content': self.content,
         }
+
+
+class ModelConnection(models.Model):
+    """The AI model a person has connected to their account (one each).
+
+    Their own provider, model and API key, used for the buy/sell chances shown
+    on charts. The key is stored encrypted (see model_connection.py) and is
+    never sent back to the browser; `key_hint` is its last four characters.
+    """
+    user = models.OneToOneField(UserProfile, on_delete=models.CASCADE, related_name='model_connection')
+    provider = models.CharField(max_length=20)
+    model = models.CharField(max_length=120)
+    base_url = models.CharField(max_length=300, blank=True, default='')    # local models only
+    api_key_encrypted = models.TextField(blank=True, default='')
+    key_hint = models.CharField(max_length=4, blank=True, default='')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username}: {self.provider}/{self.model}"
+
+    def to_dict(self):
+        return {
+            'provider': self.provider,
+            'model': self.model,
+            'baseUrl': self.base_url or None,
+            'hasKey': bool(self.api_key_encrypted),
+            'keyHint': self.key_hint or None,
+            'updatedAt': self.updated_at.isoformat(),
+        }
+
+
+class ModelSignal(models.Model):
+    """One answer from a person's connected model: the chance a symbol is higher after a number of trading days.
+
+    `buy_chance` is that chance in percent; the chance of it being lower is the
+    rest. Each answer is kept and checked against the real price once the
+    days have passed (`went_up`), which gives the model's track record.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='model_signals')
+    symbol = models.CharField(max_length=20)
+    horizon_days = models.PositiveSmallIntegerField()           # trading days
+    buy_chance = models.PositiveSmallIntegerField()             # 1-99
+    confidence = models.CharField(max_length=6, default='low')  # low, medium, high: the model's own word
+    reasons = models.JSONField(default=list)
+    base_rate = models.PositiveSmallIntegerField(null=True, blank=True)   # how often it rose over this horizon, last year
+    price = models.DecimalField(max_digits=20, decimal_places=6)          # the close the model saw
+    currency = models.CharField(max_length=3, default='USD')
+    as_of = models.DateField()                                  # date of that close
+    provider = models.CharField(max_length=20)
+    model = models.CharField(max_length=120)
+    created_at = models.DateTimeField(default=timezone.now)
+    # Filled in once `horizon_days` trading days have closed after `as_of`.
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    price_after = models.DecimalField(max_digits=20, decimal_places=6, null=True, blank=True)
+    went_up = models.BooleanField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'symbol', 'horizon_days', '-created_at']),
+            models.Index(fields=['resolved_at', 'as_of']),
+        ]
+
+    def __str__(self):
+        return f"{self.symbol} {self.horizon_days}d: buy {self.buy_chance}%"
+
+    @property
+    def called_it(self):
+        """True/False once resolved: did the side the model favoured happen. None when unresolved or 50/50."""
+        if self.went_up is None or self.buy_chance == 50:
+            return None
+        return (self.buy_chance > 50) == self.went_up
+
+    def to_dict(self):
+        return {
+            'id': str(self.id),
+            'symbol': self.symbol,
+            'horizonDays': self.horizon_days,
+            'buyChance': self.buy_chance,
+            'sellChance': 100 - self.buy_chance,
+            'confidence': self.confidence,
+            'reasons': self.reasons,
+            'baseRate': self.base_rate,
+            'price': float(self.price),
+            'currency': self.currency,
+            'asOf': self.as_of.isoformat(),
+            'provider': self.provider,
+            'model': self.model,
+            'createdAt': self.created_at.isoformat(),
+            'resolved': self.resolved_at is not None,
+            'priceAfter': float(self.price_after) if self.price_after is not None else None,
+            'wentUp': self.went_up,
+            'calledIt': self.called_it,
+        }
+
+
+class XpAward(models.Model):
+    """One grant of XP. (user, kind, key) is unique, so the same thing is never rewarded twice."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='xp_awards')
+    kind = models.CharField(max_length=30)          # trade, first_trade, profitable_sell, achievement, steady_month
+    key = models.CharField(max_length=100)          # what it was for: a trade, an achievement, a month
+    amount = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'xp_awards'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'kind', 'key'], name='one_xp_award_per_thing'),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} +{self.amount} {self.kind} {self.key}"

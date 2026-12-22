@@ -147,6 +147,23 @@ def take_portfolio_snapshots(now=None, force: bool = False) -> dict:
     return {'snapshots': created, 'date': day.isoformat()}
 
 
+def check_model_signals(now=None) -> dict:
+    """Check connected models' buy/sell answers against the real price once their days have passed."""
+    from .signals import resolve_signals
+
+    settled = resolve_signals(now=now)
+    return {'checked': settled} if settled else {}
+
+
+def award_steady_months(now=None) -> dict:
+    """XP for last month, for accounts that grew it without a deep drawdown. Each month is rewarded once."""
+    from .xp_service import award_steady_months as award
+
+    now = now or timezone.now()
+    given = award(today=now.astimezone(NEW_YORK).date())
+    return {'steadyMonths': given} if given else {}
+
+
 # name -> (function, seconds between runs)
 JOBS = {
     'fill_limit_orders': (fill_limit_orders, 60),
@@ -154,4 +171,6 @@ JOBS = {
     'process_copy_trades': (process_copy_trades, 60),
     'finalize_benchmark_runs': (finalize_benchmark_runs, 300),
     'take_portfolio_snapshots': (take_portfolio_snapshots, 900),
+    'check_model_signals': (check_model_signals, 3600),
+    'award_steady_months': (award_steady_months, 6 * 3600),
 }

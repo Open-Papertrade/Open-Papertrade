@@ -78,7 +78,9 @@ export default function StrategySummary({ config, className = "" }: Props) {
         <dd className={`${detail} tabular-nums`}>
           {POSITION_SIZING_LABELS[config.positionSizing.method]}
           {config.positionSizing.method !== "KELLY_CRITERION" &&
-            `: ${config.positionSizing.value}${config.positionSizing.method === "FIXED_AMOUNT" ? "$" : "%"}`}
+            (config.positionSizing.method === "FIXED_AMOUNT"
+              ? `: ${config.positionSizing.value.toLocaleString()} a trade`
+              : `: ${config.positionSizing.value}%`)}
         </dd>
 
         {config.stopLoss && (

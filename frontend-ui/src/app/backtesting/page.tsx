@@ -40,17 +40,21 @@ export default function BacktestingPage() {
   const [strategies, setStrategies] = useState<SavedStrategy[]>([]);
   const [backtests, setBacktests] = useState<BacktestListEntry[]>([]);
   const [mounted, setMounted] = useState(false);
+  // Lists that failed to load, so an outage doesn't read as "you have nothing saved".
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const failed: string[] = [];
       const [s, b] = await Promise.all([
-        getStrategies().catch(() => []),
-        getBacktests().catch(() => []),
+        getStrategies().catch(() => { failed.push("strategies"); return [] as SavedStrategy[]; }),
+        getBacktests().catch(() => { failed.push("past backtests"); return [] as BacktestListEntry[]; }),
       ]);
       if (!cancelled) {
         setStrategies(s);
         setBacktests(b);
+        setLoadErrors(failed);
         setMounted(true);
       }
     })();
@@ -88,6 +92,12 @@ export default function BacktestingPage() {
           primaryButtonIcon="plus"
           onPrimaryClick={() => router.push("/backtesting/builder")}
         />
+
+        {loadErrors.length > 0 && (
+          <div role="alert" className="notice notice-error">
+            Your {loadErrors.join(" and ")} didn&apos;t load. What&apos;s below may be incomplete; refresh to try again.
+          </div>
+        )}
 
         {/* Tabs */}
         <div role="tablist" aria-label="Backtesting" className="tabs">

@@ -2,7 +2,7 @@
 
 ## Six providers, one interface
 
-Every AI feature — AI Coach, chart analysis, Filings Research — talks to LLMs through a single interface (`backend/filings/services/llm/`). Six adapters ship out of the box:
+Every AI feature (AI Coach, Model Signals, Filings Research) talks to LLMs through a single interface (`backend/filings/services/llm/`). Six adapters ship out of the box:
 
 <table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>🌐 OpenRouter (recommended)</strong></td><td>One key, hundreds of models — Claude, GPT, Mistral, Llama, Gemini, DeepSeek. Best for cost/quality A/B testing.</td><td><a href="openrouter.md">openrouter.md</a></td></tr><tr><td><strong>🤖 Anthropic</strong></td><td>Direct API. Strong instruction-following, honest refusals.</td><td><a href="anthropic.md">anthropic.md</a></td></tr><tr><td><strong>💬 OpenAI</strong></td><td>Standard hosted models. Widely documented, well-behaved on structured outputs.</td><td><a href="openai.md">openai.md</a></td></tr><tr><td><strong>🇫🇷 Mistral</strong></td><td>Direct Mistral API. Cheaper than GPT-4 class for many tasks.</td><td><a href="mistral.md">mistral.md</a></td></tr><tr><td><strong>🦙 Ollama (local)</strong></td><td>Fully local, zero cost. Ships with pull-and-run models.</td><td><a href="ollama.md">ollama.md</a></td></tr><tr><td><strong>⚙️ Local OpenAI-compatible</strong></td><td>LM Studio, vLLM, llama.cpp-server — any OpenAI-compatible endpoint.</td><td><a href="local.md">local.md</a></td></tr></tbody></table>
 

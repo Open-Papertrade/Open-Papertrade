@@ -34,15 +34,19 @@ export default function CopyTradingPage() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   // The feed is fetched on mount, so it starts out loading (as `loading` does).
   const [feedLoading, setFeedLoading] = useState(true);
+  // A failed load must not look like "you aren't copying anyone".
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // State is only set in the promise callbacks, so the mount effect below never sets it synchronously.
   const fetchDashboard = useCallback(
     () =>
       fetch(`${API_HOST}/api/users/copy-trading/`, { credentials: "include" })
         .then(async (res) => {
-          if (res.ok) setDashboard(await res.json());
+          if (!res.ok) throw new Error(String(res.status));
+          setDashboard(await res.json());
+          setLoadError(null);
         })
-        .catch(() => {})
+        .catch(() => setLoadError("Your copy trading details didn't load, so the numbers below may be incomplete."))
         .finally(() => setLoading(false)),
     [],
   );
@@ -57,12 +61,11 @@ export default function CopyTradingPage() {
     () =>
       fetch(`${API_HOST}/api/users/copy-trading/feed/`, { credentials: "include" })
         .then(async (res) => {
-          if (res.ok) {
-            const d: { feed: FeedItem[]; total: number } = await res.json();
-            setFeed(d.feed || []);
-          }
+          if (!res.ok) throw new Error(String(res.status));
+          const d: { feed: FeedItem[]; total: number } = await res.json();
+          setFeed(d.feed || []);
         })
-        .catch(() => {})
+        .catch(() => setLoadError((prev) => prev ?? "The feed didn't load. Refresh the page to try again."))
         .finally(() => setFeedLoading(false)),
     [],
   );
@@ -119,6 +122,15 @@ export default function CopyTradingPage() {
           title="Copy Trading"
           subtitle="Follow top traders and automatically mirror their trades"
         />
+
+        {loadError && (
+          <div role="alert" className="notice notice-error">
+            <span className="flex-1">{loadError}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { loadDashboard(); loadFeed(); }}>
+              Try again
+            </button>
+          </div>
+        )}
 
         {/* Quick Stats: one strip, four figures */}
         <div className="stat-strip">

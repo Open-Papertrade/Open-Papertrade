@@ -27,7 +27,7 @@ class OpenAIProvider(BaseLLMProvider):
     ) -> LLMResponse:
         from openai import OpenAI
 
-        client = OpenAI(api_key=self.api_key)
+        client = OpenAI(api_key=self.api_key, **self.client_options())
         sys_from_msgs, rest = self._split_system(messages)
         system_text = system or sys_from_msgs
 

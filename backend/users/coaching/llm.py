@@ -194,7 +194,8 @@ def _build_context_text(context: dict) -> str:
         parts.append("PORTFOLIO SUMMARY:")
         parts.append(f"  Total trades: {summary.get('totalTrades', 0)}")
         parts.append(f"  Buys: {summary.get('buys', 0)}, Sells: {summary.get('sells', 0)}")
-        parts.append(f"  Win rate: {summary.get('winRate', 0)}%")
+        win_rate = summary.get('winRate')
+        parts.append(f"  Win rate: {win_rate}%" if win_rate is not None else "  Win rate: no sells yet")
         parts.append(f"  Total return: {summary.get('totalReturnPct', 0)}%")
         parts.append(f"  Realized P&L: {summary.get('realizedPnl', 0):,.2f} {context.get('portfolio', {}).get('currency') or 'USD'}")
         parts.append(f"  Trades/week: {summary.get('tradesPerWeek', 0)}")
@@ -205,11 +206,15 @@ def _build_context_text(context: dict) -> str:
     # Scores
     scores = context.get("scores", {})
     if scores.get("hasData"):
-        parts.append(f"TRADING SCORE: {scores.get('overall', 0)}/100 (Grade: {scores.get('grade', '?')})")
+        overall = scores.get('overall')
+        grade = scores.get('grade') or 'none yet: ' + (scores.get('gradeNote') or 'too little history')
+        parts.append(f"TRADING SCORE: {overall if overall is not None else 'n/a'}/100 (Grade: {grade})")
         for dim, data in scores.get("scores", {}).items():
-            parts.append(f"  {dim}: {data.get('score', 0)}/100")
-            for r in data.get("reasons", []):
-                parts.append(f"    - {r}")
+            score = data.get('score')
+            parts.append(f"  {dim}: {score}/100" if score is not None else f"  {dim}: not scored")
+            for factor in data.get("factors") or [{"text": r, "points": 0} for r in data.get("reasons", [])]:
+                points = factor.get("points") or 0
+                parts.append(f"    - {factor['text']}" + (f" ({points:+d})" if points else ""))
         parts.append("")
 
     # Patterns

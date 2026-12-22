@@ -8,11 +8,16 @@ dollar account buying an Indian stock pays the rupee cost converted to dollars,
 at the rate from stocks.services.CurrencyExchangeService.
 
 Conversion here is strict: a currency with no known rate raises FxUnavailable
-instead of being treated as worth one unit of the other currency.
+instead of being treated as worth one unit of the other currency. Money only
+moves at rates from a real source: when every source is down and only the
+built-in fallback table is left, require_trusted() raises FxNotTrusted.
 """
 from __future__ import annotations
 
+import logging
 from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
+
+logger = logging.getLogger(__name__)
 
 CENT = Decimal('0.01')
 DEFAULT_CURRENCY = 'USD'
@@ -29,6 +34,14 @@ class FxUnavailable(Exception):
 
     def __init__(self, currency: str):
         super().__init__(f'No exchange rate is available for {currency}.')
+        self.currency = currency
+
+
+class FxNotTrusted(Exception):
+    """The only rate known for a currency is the built-in fallback table's, which isn't current."""
+
+    def __init__(self, currency: str):
+        super().__init__(f'No current exchange rate is available for {currency}.')
         self.currency = currency
 
 
@@ -51,9 +64,37 @@ def _rates() -> dict:
     try:
         live = CurrencyExchangeService.get_rates() or {}
     except Exception:
+        logger.exception('fx: exchange-rate service failed; using the built-in table')
         live = {}
     # A live source may cover fewer currencies than the built-in table.
     return {**HARDCODED_FALLBACK_RATES, **live, 'USD': 1.0}
+
+
+def rate_info() -> dict:
+    """Where the rates in use came from: {'source', 'label', 'asOf', 'trusted'}."""
+    from stocks.services import CurrencyExchangeService
+
+    try:
+        return CurrencyExchangeService.get_rate_info()
+    except Exception:
+        logger.exception('fx: could not read the exchange-rate source')
+        return {'source': 'hardcoded', 'label': 'Built-in fallback table (not current)',
+                'asOf': None, 'trusted': False}
+
+
+def require_trusted(from_currency, to_currency) -> None:
+    """Raise FxNotTrusted unless both currencies have a rate from a real source. Same currency is always fine."""
+    from stocks.services import CurrencyExchangeService
+
+    source, target = normalize(from_currency), normalize(to_currency)
+    if source == target:
+        return
+    if not rate_info()['trusted']:
+        raise FxNotTrusted(target if source == 'USD' else source)
+    live = CurrencyExchangeService.get_rates() or {}
+    for currency in (source, target):
+        if currency != 'USD' and currency not in live:
+            raise FxNotTrusted(currency)
 
 
 def supported_currencies() -> list[str]:

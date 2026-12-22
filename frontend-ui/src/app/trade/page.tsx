@@ -22,7 +22,7 @@ import StockChart from "@/components/StockChart";
 import StockNews from "@/components/StockNews";
 import { usePortfolio } from "@/context/PortfolioContext";
 import { convertCurrency, formatCurrency, formatPercent, formatTime, getMarketStatus, getMarketStatusLocal, MarketStatus } from "@/lib/utils";
-import { stockAPI, StockQuote, SearchResult } from "@/lib/api";
+import { stockAPI, userAPI, StockQuote, SearchResult, type RateSource } from "@/lib/api";
 
 export default function TradePage() {
   return (
@@ -72,6 +72,10 @@ function TradePageContent() {
 
   // Confirm dialog state
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  // Where the server's exchange rates come from; cross-currency trades pause when they aren't current.
+  const [rateSource, setRateSource] = useState<RateSource | null>(null);
+  // Ticks so the "price from N min ago" note stays true while the page sits open.
+  const [now, setNow] = useState(() => Date.now());
 
   // Update marketOrLimit when settings change
   useEffect(() => {
@@ -116,6 +120,22 @@ function TradePageContent() {
   const inAccountCurrency = (amount: number) => convertCurrency(amount, sourceCurrency, currency);
   const estimatedCost = inAccountCurrency(estimatedTotal);
   const isForeignCurrency = sourceCurrency !== currency;
+  const fxPaused = isForeignCurrency && rateSource !== null && !rateSource.trusted;
+  const quoteAge = describeQuoteAge(selectedQuote?.timestamp ?? null, now);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!isForeignCurrency) return;
+    let cancelled = false;
+    userAPI.getExchangeRates()
+      .then((res) => { if (!cancelled) setRateSource(res.source ?? null); })
+      .catch(() => { /* the server still refuses a trade it can't price; the ticket just shows no source */ });
+    return () => { cancelled = true; };
+  }, [isForeignCurrency]);
 
   // Recent transactions
   const recentTrades = transactions.slice(0, 5);
@@ -130,6 +150,9 @@ function TradePageContent() {
       setSelectedSymbol(symbolParam.toUpperCase());
       fetchQuote(symbolParam.toUpperCase());
     }
+    // A link from a chart's Buy or Sell chance opens the ticket on that side.
+    const sideParam = searchParams.get("side")?.toUpperCase();
+    if (sideParam === "BUY" || sideParam === "SELL") setOrderType(sideParam);
   }, [searchParams]);
 
   // Update default symbol when market changes (only if no URL param is set)
@@ -254,6 +277,7 @@ function TradePageContent() {
   const canTrade = useMemo(() => {
     // Limit orders don't require market to be open
     if (marketOrLimit === "MARKET" && !marketStatus.isOpen) return false;
+    if (fxPaused) return false;
     if (quantity < 1) return false;
 
     if (marketOrLimit === "LIMIT") {
@@ -268,7 +292,7 @@ function TradePageContent() {
     if (orderType === "BUY") return estimatedCost <= buyingPower;
     return !!(selectedHolding && selectedHolding.shares >= quantity);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inAccountCurrency depends only on the two currencies
-  }, [orderType, estimatedCost, sourceCurrency, currency, buyingPower, selectedHolding, quantity, currentPrice, marketStatus.isOpen, marketOrLimit, limitPrice]);
+  }, [orderType, estimatedCost, sourceCurrency, currency, buyingPower, selectedHolding, quantity, currentPrice, marketStatus.isOpen, marketOrLimit, limitPrice, fxPaused]);
 
   // Quick quantity buttons
   const setQuantityPercent = (percent: number) => {
@@ -289,6 +313,9 @@ function TradePageContent() {
     }
     if (marketOrLimit === "LIMIT" && (!limitPrice || parseFloat(limitPrice) <= 0)) {
       return "Enter Limit Price";
+    }
+    if (fxPaused) {
+      return `${sourceCurrency} trades paused`;
     }
     if (!canTrade) {
       return orderType === "BUY" ? "Insufficient Funds" : "Insufficient Shares";
@@ -506,7 +533,7 @@ function TradePageContent() {
 
           {/* Price Chart */}
           <div className="min-w-0 xl:col-start-1 xl:row-start-3">
-            <StockChart symbol={selectedSymbol} />
+            <StockChart symbol={selectedSymbol} onPickSide={setOrderType} />
           </div>
 
           {/* Right Panel - Order Form */}
@@ -556,7 +583,7 @@ function TradePageContent() {
                     role="tooltip"
                     className="popover absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 px-3 py-2 text-xs text-ink-2 opacity-0 invisible group-hover/market:opacity-100 group-hover/market:visible peer-focus-visible:opacity-100 peer-focus-visible:visible pointer-events-none transition-opacity z-50"
                   >
-                    Executes immediately at the current market price. Guaranteed to fill.
+                    Fills right away at a fresh price while the market is open. It can differ a little from the price shown here.
                   </div>
                 </div>
                 <div className="relative flex flex-1 group/limit">
@@ -692,6 +719,9 @@ function TradePageContent() {
                     {formatCurrency(effectivePrice, false, { sourceCurrency })}
                   </span>
                 </div>
+                {marketOrLimit === "MARKET" && quoteAge && (
+                  <p className="text-right text-xs text-muted">{quoteAge}</p>
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm text-muted">Quantity</span>
                   <span className="text-sm tabular-nums text-ink">
@@ -709,8 +739,14 @@ function TradePageContent() {
                 </div>
                 {isForeignCurrency && estimatedTotal > 0 && (
                   <p className="text-right text-xs text-muted">
-                    {formatCurrency(estimatedTotal, false, { currency: sourceCurrency, convertFromUSD: false })} at
-                    today&apos;s exchange rate
+                    {formatCurrency(estimatedTotal, false, { currency: sourceCurrency, convertFromUSD: false })} at{' '}
+                    {rateLine(sourceCurrency, currency, rateSource)}
+                  </p>
+                )}
+                {fxPaused && (
+                  <p role="status" className="notice notice-warn">
+                    Current exchange rates can&apos;t be fetched right now, so trades between {sourceCurrency} and{' '}
+                    {currency} are paused. Trades in {currency} still work.
                   </p>
                 )}
               </div>
@@ -868,6 +904,11 @@ function TradePageContent() {
                 <span className="text-sm text-muted">Quantity</span>
                 <span className="text-sm tabular-nums text-ink">{quantity}</span>
               </div>
+              {marketOrLimit === "MARKET" && quoteAge && (
+                <p className="text-right text-xs text-muted">
+                  {quoteAge}. The fill uses a fresh price.
+                </p>
+              )}
               <div className="h-px bg-rule" />
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium text-ink">Estimated Total</span>
@@ -875,6 +916,12 @@ function TradePageContent() {
                   {formatCurrency(estimatedTotal, false, { sourceCurrency })}
                 </span>
               </div>
+              {isForeignCurrency && estimatedTotal > 0 && (
+                <p className="text-right text-xs text-muted">
+                  {formatCurrency(estimatedTotal, false, { currency: sourceCurrency, convertFromUSD: false })} at{' '}
+                  {rateLine(sourceCurrency, currency, rateSource)}
+                </p>
+              )}
             </div>
 
             <div className="flex gap-3">
@@ -898,4 +945,27 @@ function TradePageContent() {
       )}
     </div>
   );
+}
+
+/** "Price from 2:31 PM (4 min ago)", or null when the quote has no time. */
+function describeQuoteAge(timestamp: string | null, now: number): string | null {
+  if (!timestamp) return null;
+  const at = new Date(timestamp);
+  if (isNaN(at.getTime())) return null;
+  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60_000));
+  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return minutes < 1 ? `Price from ${time} (just now)` : `Price from ${time} (${minutes} min ago)`;
+}
+
+/** "the rate of 1 USD = 92.38 INR from the European Central Bank (18 Dec)". */
+function rateLine(from: string, to: string, source: RateSource | null): string {
+  const rate = convertCurrency(1, from, to);
+  const digits = rate >= 100 ? 2 : rate >= 1 ? 4 : 6;
+  const pair = `1 ${from} = ${rate.toFixed(digits)} ${to}`;
+  if (!source) return pair;
+  const day = source.asOf ? new Date(source.asOf) : null;
+  const when = day && !isNaN(day.getTime())
+    ? ` (${day.toLocaleDateString([], { day: "numeric", month: "short" })})`
+    : "";
+  return `${pair}, ${source.label}${when}`;
 }

@@ -16,7 +16,7 @@ import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import { userAPI, API_HOST, type FriendInfo } from "@/lib/api";
 import { usePortfolio } from "@/context/PortfolioContext";
-import { formatCurrency, CURRENCY_SYMBOLS } from "@/lib/utils";
+import { formatCurrency, CURRENCY_SYMBOLS, formatWinRate } from "@/lib/utils";
 
 // One row per person: avatar and name hold the first line; on a phone the rank, stats and
 // actions wrap underneath instead of pushing the row sideways.
@@ -272,7 +272,7 @@ export default function FriendsPage() {
                       </span>
                       <span className="flex items-center gap-1.5 text-ink-2" title="Win Rate">
                         <Target size={13} aria-hidden="true" className="text-muted" />
-                        {friend.winRate ?? 0}%
+                        {formatWinRate(friend.winRate, "—")}
                       </span>
                     </div>
 

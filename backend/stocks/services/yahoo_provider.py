@@ -149,7 +149,7 @@ class YahooFinanceProvider(BaseStockProvider):
                         open=float(fast_info.open) if hasattr(fast_info, 'open') and fast_info.open else price,
                         previous_close=float(prev_close),
                         volume=int(fast_info.last_volume) if hasattr(fast_info, 'last_volume') and fast_info.last_volume else None,
-                        timestamp=datetime.now(),
+                        timestamp=datetime.now(timezone.utc),
                         name=display_symbol,
                         provider=self.name,
                         currency=currency,
@@ -162,12 +162,14 @@ class YahooFinanceProvider(BaseStockProvider):
                 return None
 
             prev_close = info.get('regularMarketPreviousClose', info.get('previousClose', price))
-            change = info.get('regularMarketChange', price - prev_close)
-            change_percent = info.get('regularMarketChangePercent', 0)
-
-            # Handle percentage as decimal (0.05) vs percentage (5.0)
-            if abs(change_percent) < 1 and abs(change_percent) > 0:
-                change_percent = change_percent * 100
+            # Both figures from the same two prices, so they always agree. (Yahoo's own
+            # percentage is already in percent; it must never be scaled.)
+            if prev_close:
+                change = price - prev_close
+                change_percent = change / prev_close * 100
+            else:
+                change = info.get('regularMarketChange', 0) or 0
+                change_percent = info.get('regularMarketChangePercent', 0) or 0
 
             if info.get('shortName') or info.get('longName'):
                 self._names[yahoo_symbol] = info.get('longName') or info.get('shortName')
@@ -181,7 +183,7 @@ class YahooFinanceProvider(BaseStockProvider):
                 open=float(info.get('regularMarketOpen', info.get('open', price))),
                 previous_close=float(prev_close),
                 volume=int(info.get('regularMarketVolume', 0)) or None,
-                timestamp=datetime.now(),
+                timestamp=datetime.now(timezone.utc),
                 name=info.get('shortName', info.get('longName', display_symbol)),
                 provider=self.name,
                 currency=currency,

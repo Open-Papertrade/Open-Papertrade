@@ -1,11 +1,12 @@
 "use client";
 
+import { formatCurrency } from "@/lib/utils";
 import { Pause, Play, Square, Settings, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export interface RelData {
   id: string;
-  leader: { username: string; name: string; avatarUrl: string | null };
+  leader: { username: string; name: string; avatarUrl: string | null; isDemo?: boolean };
   status: string;
   allocatedFunds: number;
   remainingFunds: number;
@@ -58,6 +59,7 @@ export default function CopyRelationshipCard({
           <div className="min-w-0">
             <div className="text-sm font-semibold text-ink flex items-center gap-1.5">
               <span className="truncate">{r.leader.name}</span>
+              {r.leader.isDemo && <span className="tag shrink-0">Demo</span>}
               <ChevronRight size={13} aria-hidden="true" className="text-muted shrink-0" />
             </div>
             <div className="text-xs text-muted truncate">@{r.leader.username}</div>
@@ -82,19 +84,19 @@ export default function CopyRelationshipCard({
         <div className="flex flex-col gap-1 min-w-0">
           <span className="label">Allocated</span>
           <span className="text-sm tabular-nums font-semibold text-ink">
-            ${r.allocatedFunds.toLocaleString()}
+            {formatCurrency(r.allocatedFunds)}
           </span>
         </div>
         <div className="flex flex-col gap-1 min-w-0">
           <span className="label">Remaining</span>
           <span className="text-sm tabular-nums font-semibold text-ink-2">
-            ${r.remainingFunds.toLocaleString()}
+            {formatCurrency(r.remainingFunds)}
           </span>
         </div>
         <div className="flex flex-col gap-1 min-w-0">
           <span className="label">Invested</span>
           <span className="text-sm tabular-nums font-semibold text-ink">
-            ${invested.toLocaleString()}
+            {formatCurrency(invested)}
           </span>
         </div>
       </div>

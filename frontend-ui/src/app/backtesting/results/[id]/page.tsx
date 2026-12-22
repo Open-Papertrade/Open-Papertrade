@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import EquityCurveChart from "@/components/backtesting/EquityCurveChart";
+import { currencySymbolFor } from "@/lib/utils";
 import StatisticsPanel from "@/components/backtesting/StatisticsPanel";
 import TradeLogTable from "@/components/backtesting/TradeLogTable";
 import MonthlyReturnsHeatmap from "@/components/backtesting/MonthlyReturnsHeatmap";
@@ -93,12 +94,16 @@ export default function BacktestResultsPage() {
   const totalReturn = num(stats.totalReturn);
   const totalReturnPct = num(stats.totalReturnPercent);
   const buyHoldPct = num(stats.buyAndHoldReturnPercent);
-  const winRate = num(stats.winRate);
+  const winRate = typeof stats.winRate === "number" ? stats.winRate : null;   // null: no trades
+  // Runs saved before buy & hold was measured carry a placeholder 0 for it.
+  const buyHoldMeasured = stats.fills === "next_open";
   const sharpe = num(stats.sharpeRatio);
   const maxDdPct = num(stats.maxDrawdownPercent);
   const maxDd = num(stats.maxDrawdown);
   const profitFactor = stats.profitFactor;   // may be Infinity, handled below
   const isPositive = totalReturn >= 0;
+  // A backtest runs in the stock's own currency: rupees for an NSE stock.
+  const cs = currencySymbolFor(backtest.symbol);
   const alphaPct = totalReturnPct - buyHoldPct;
 
   return (
@@ -128,26 +133,34 @@ export default function BacktestResultsPage() {
                 {backtest.start_date} to {backtest.end_date}
               </span>
               <span className="tabular-nums">
-                ${fmtInt(backtest.initial_capital)} initial
+                {cs}{fmtInt(backtest.initial_capital)} initial
               </span>
             </p>
           </div>
         </header>
 
+        {/* A stock that listed after the chosen start is tested from its first price. */}
+        {stats.dataStart && Date.parse(stats.dataStart) - Date.parse(backtest.start_date) > 10 * 86400000 && (
+          <div className="notice notice-warn">
+            {backtest.symbol}&apos;s prices start on {stats.dataStart}, so this test runs from then, not from{" "}
+            {backtest.start_date}. Every figure, CAGR and buy &amp; hold included, covers the shorter period.
+          </div>
+        )}
+
         {/* Key Metrics Row */}
         <div className="stat-strip grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           <MetricCard
             label="Total Return"
-            value={`${isPositive ? "+" : ""}$${fmtInt(Math.abs(totalReturn))}`}
+            value={`${totalReturn > 0 ? "+" : totalReturn < 0 ? "-" : ""}${cs}${fmtInt(Math.abs(totalReturn))}`}
             sub={`${isPositive ? "+" : ""}${fmt(totalReturnPct, 2)}%`}
             positive={isPositive}
             signed
           />
           <MetricCard
             label="Win Rate"
-            value={`${fmt(winRate, 1)}%`}
+            value={winRate === null ? "No trades" : `${fmt(winRate, 1)}%`}
             sub={`${fmtInt(stats.winningTrades)}W / ${fmtInt(stats.losingTrades)}L`}
-            positive={winRate > 50}
+            positive={winRate !== null && winRate > 50}
           />
           <MetricCard
             label="Sharpe Ratio"
@@ -158,7 +171,7 @@ export default function BacktestResultsPage() {
           <MetricCard
             label="Max Drawdown"
             value={`-${fmt(maxDdPct, 1)}%`}
-            sub={`-$${fmtInt(Math.abs(maxDd))}`}
+            sub={`-${cs}${fmtInt(Math.abs(maxDd))}`}
             positive={false}
             alwaysRed
           />
@@ -174,9 +187,9 @@ export default function BacktestResultsPage() {
           />
           <MetricCard
             label="vs Buy & Hold"
-            value={`${alphaPct >= 0 ? "+" : ""}${fmt(alphaPct, 1)}%`}
-            sub={`B&H: ${buyHoldPct >= 0 ? "+" : ""}${fmt(buyHoldPct, 1)}%`}
-            positive={totalReturnPct >= buyHoldPct}
+            value={buyHoldMeasured ? `${alphaPct >= 0 ? "+" : ""}${fmt(alphaPct, 1)}%` : "n/a"}
+            sub={buyHoldMeasured ? `B&H: ${buyHoldPct >= 0 ? "+" : ""}${fmt(buyHoldPct, 1)}%` : "Run again to compare"}
+            positive={buyHoldMeasured && totalReturnPct >= buyHoldPct}
             signed
           />
         </div>
@@ -230,6 +243,7 @@ export default function BacktestResultsPage() {
                 <StatisticsPanel
                   stats={stats}
                   initialCapital={backtest.initial_capital}
+                  currencySymbol={cs}
                 />
               </section>
 
@@ -246,7 +260,7 @@ export default function BacktestResultsPage() {
 
         {tab === "trades" && (
           <div className="panel overflow-hidden">
-            <TradeLogTable trades={results.trades} />
+            <TradeLogTable trades={results.trades} currencySymbol={cs} />
           </div>
         )}
 

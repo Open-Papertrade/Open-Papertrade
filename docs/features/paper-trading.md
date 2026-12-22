@@ -8,10 +8,10 @@ Paper Trading lets you run a virtual portfolio against **real market data**. Eve
 
 ## What you can do
 
-* **Place market orders** — filled at once at a live quote the server fetches; the price shown in the form is only an estimate.
+* **Place market orders** — filled at once at a quote the server fetches; the price shown in the form is only an estimate. Quotes can be up to a minute old, and some exchanges' prices are delayed by Yahoo Finance itself.
 * **Place limit orders** — queue an order that fills when the live price reaches your target, while the symbol's market is open.
 * **View holdings** with unrealized P/L per position.
-* **Track transaction history** — every buy, sell, dividend, and adjustment.
+* **Track transaction history** — every buy and sell, including copied trades and the amount your account paid or received.
 * **Maintain a watchlist** — track symbols you don't own yet.
 * **Set price alerts** — get an email when a stock crosses a threshold.
 * **Multi-currency support** — your cash is held in the currency you choose, and you can trade stocks priced in another one. See [Currencies](#currencies).
@@ -41,14 +41,18 @@ Your cash (buying power, your starting balance, copy-trading allocations and mon
 * **Limit orders** set aside the cost at your limit price, converted at the rate when you place the order. When the order fills, that money is released and the real cost is charged at the rate at that moment. If the rate has moved so far that you can no longer afford the order, it is cancelled and the money comes back.
 * **Switching your account's currency** converts your cash, starting balance, pending limit-order money and copy-trading allocations at the current rate. Your account is worth the same before and after, and your return doesn't change. Holdings stay in their stocks' currencies.
 * **Transfers to a friend** in another currency are converted when they are sent.
-* **Rates** come from Open Exchange Rates or ExchangeRate-API when a key is set, then from rates set in the admin, then from built-in rates. A stock priced in a currency with no rate can't be traded.
+* **Rates** come from Open Exchange Rates or ExchangeRate-API when a key is set, then from the European Central Bank's daily rates (Frankfurter, no key needed), then from rates set in the admin. The trade screen shows the rate, where it came from and when it was published.
+* **When no live rate can be had**, the app falls back to built-in rates for display only. Trades in another currency, limit-order fills in another currency and currency switches are paused until a live rate is back, because the built-in rates can be months old. Same-currency trades carry on as normal. A waiting limit order keeps waiting rather than being cancelled. A stock priced in a currency with no rate at all can't be traded.
 * **The leaderboard's realized profit** is counted in US dollars for everyone, so accounts in different currencies compare fairly.
 
 ### Checking your portfolio
 
+The dashboard and the account page show your **account value**: cash, money set aside for limit orders and copy trading, and holdings at current prices. Next to it is your **all-time return**, measured against what you started with plus any money added since.
+
 Sidebar → **Portfolio** shows:
 
-* Total portfolio value + today's change.
+* **Holdings value** and today's change on what you hold. Shares bought today count from their buy price, not from yesterday's close, and shares sold today count up to their sale price, the way brokers report today's gain.
+* **Unrealized gain** on what you hold now (sold positions are not in it).
 * Buying power (virtual cash remaining).
 * Holdings table with quantity, avg cost, current price, unrealized P/L.
 * Sector breakdown pie chart.
@@ -64,7 +68,7 @@ The background worker checks alerts every minute. When the price crosses, the al
 
 ## Under the hood
 
-* **Data**: Finnhub for real-time quotes (needs an API key — free tier is plenty). Falls back to Yahoo Finance if Finnhub is unreachable.
+* **Data**: Yahoo Finance for quotes, history and news. Finnhub, when a key is set, is used only for market open and closed status. Quotes are cached for `STOCK_CACHE_TTL` seconds (60 by default) in the shared cache, so every web process and the worker see the same prices.
 * **Storage**: Django `Trade`, `Holding`, `PriceAlert`, `Watchlist` models. All backed by SQLite in dev, Postgres in prod.
 * **Prices**: every fill uses a quote the server fetches at that moment. Prices sent by the browser are ignored.
 * **Consistency**: market orders, limit fills and copied trades all go through one function (`apply_fill` in `backend/users/trading.py`), which locks the account row, so buying power and holdings can't go out of sync or be spent twice.

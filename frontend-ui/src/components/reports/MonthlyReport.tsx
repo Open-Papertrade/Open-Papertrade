@@ -5,6 +5,7 @@
  * (var(--color-*), var(--font-*)); modern-screenshot inlines computed styles, so they resolve in the export.
  */
 import type { CSSProperties } from "react";
+import { formatWinRate } from "@/lib/utils";
 
 export interface WeekBar {
   label: string;
@@ -27,7 +28,7 @@ export interface MonthlyReportProps {
   bestName: string;
   bestProfit: string;
   bestPercent: string;
-  winRate: number;
+  winRate: number | null;
   streak: string;
   streakPositive: boolean;
   stocks: number;
@@ -149,7 +150,7 @@ export default function MonthlyReport({
 
         {/* Stats row 2 */}
         <div style={{ display: "flex", gap: 16, width: "100%" }}>
-          <MiniCard label="Win rate" value={`${winRate}%`} />
+          <MiniCard label="Win rate" value={formatWinRate(winRate)} />
           <MiniCard label="Streak" value={streak} valueColor={streakPositive ? S.up : S.ink} />
           <MiniCard label="Stocks" value={String(stocks)} />
         </div>

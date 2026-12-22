@@ -6,6 +6,7 @@
  */
 import type { CSSProperties } from "react";
 import { Target } from "lucide-react";
+import { formatWinRate } from "@/lib/utils";
 
 export interface DailyBar {
   label: string;
@@ -23,7 +24,7 @@ export interface WeeklyReportProps {
   totalReturn: string;
   totalReturnPositive: boolean;
   returnChange: string;
-  winRate: number;
+  winRate: number | null;
   winRateDetail: string;
   bestTicker: string;
   bestName: string;
@@ -132,7 +133,7 @@ export default function WeeklyReport({
         {/* Stats row 1 */}
         <div style={{ display: "flex", gap: 16, width: "100%" }}>
           <RightStatCard label="Total return" value={totalReturn} valueColor={totalReturnPositive ? S.up : S.down} detail={returnChange} detailColor={S.muted} />
-          <RightStatCard label="Win rate" value={`${winRate}%`} detail={winRateDetail} detailIcon="target" />
+          <RightStatCard label="Win rate" value={formatWinRate(winRate)} detail={winRateDetail} detailIcon="target" />
         </div>
 
         {/* Best trade */}

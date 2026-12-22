@@ -3,9 +3,9 @@ User API views for paper trading app.
 """
 
 import uuid
+from datetime import datetime
 
-from django.shortcuts import get_object_or_404
-from django.db.models import Sum, Count, F
+from django.db.models import Sum, Count, F, Min
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
@@ -36,7 +36,11 @@ from .xp_service import get_rank_info
 from stocks.services import CurrencyExchangeService
 
 
-from rest_framework.exceptions import NotAuthenticated
+from django.http import Http404
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated
+from rest_framework_simplejwt.exceptions import TokenError
+
+from .authentication import CookieJWTAuthentication
 
 
 def get_user(request):
@@ -45,19 +49,24 @@ def get_user(request):
     if hasattr(request, 'user') and isinstance(request.user, UserProfile):
         return request.user
 
-    # Fall back to Authorization header (manual parse for non-DRF paths)
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header.startswith('Bearer '):
-        try:
-            from rest_framework_simplejwt.tokens import AccessToken
-            token = AccessToken(auth_header.split(' ')[1])
-            user_id = token.get('user_id')
-            if user_id:
-                return get_object_or_404(UserProfile, id=user_id)
-        except Exception:
-            pass
+    # Views that skip DRF authentication (public pages): read the cookie or the
+    # Authorization header the same way, including the refusal of 2FA-pending tokens.
+    try:
+        result = CookieJWTAuthentication().authenticate(request)
+    except (AuthenticationFailed, TokenError):
+        result = None
+    if result is not None:
+        return result[0]
 
     raise NotAuthenticated('Authentication required')
+
+
+def optional_user(request):
+    """The signed-in person, or None for a visitor. Unlike get_user, never raises for a missing login."""
+    try:
+        return get_user(request)
+    except (NotAuthenticated, Http404):
+        return None
 
 
 class UserProfileView(APIView):
@@ -70,9 +79,18 @@ class UserProfileView(APIView):
         if not hasattr(user, 'settings'):
             UserSettings.objects.create(user=user)
 
+        # The parts of the account's value that aren't buying power or holdings, so the app
+        # can show the whole account. No prices are needed for these.
+        valuation = value_account(user, quotes={})
         return Response({
             'profile': user.to_dict(),
             'settings': user.settings.to_dict(),
+            'account': {
+                'currency': valuation.currency,
+                'reserved': float(valuation.reserved),        # pending BUY limit orders
+                'allocated': float(valuation.allocated),      # copy trading
+                'contributed': float(valuation.contributed),  # starting balance plus transfers in, minus out
+            },
         })
 
     def patch(self, request):
@@ -239,7 +257,6 @@ class UserStatsView(APIView):
         holdings = Holding.objects.filter(user=user, shares__gt=0)
         total_trades = stats['totalTrades']
         total_invested = float(valuation.cost_basis)
-        win_rate = stats['winRate']
 
         return Response({
             'totalTrades': total_trades,
@@ -247,7 +264,8 @@ class UserStatsView(APIView):
             'buyingPower': float(user.buying_power),
             'initialBalance': float(user.initial_balance),
             'holdingsCount': holdings.count(),
-            'winRate': round(win_rate, 1),
+            'winRate': stats['winRate'],              # None before the first sell
+            'closedTrades': stats['closedTrades'],
             'memberSince': user.created_at.isoformat(),
             'rank': get_rank_info(user),
         })
@@ -796,11 +814,13 @@ class ExchangeRatesView(APIView):
         return Response({
             'rates': rates,
             'status': status_info,
+            # Where the rates came from, and whether money can move at them (see fx.require_trusted).
+            'source': fx.rate_info(),
         })
 
     def post(self, request):
         """Manually refresh exchange rates (admin only)."""
-        if not request.user.is_staff:
+        if not getattr(request.user, "is_staff", False):     # people (UserProfile) are never staff
             return Response({'error': 'Admin only'}, status=status.HTTP_403_FORBIDDEN)
 
         CurrencyExchangeService.clear_cache()
@@ -969,7 +989,7 @@ class LeaderboardView(APIView):
     cached for a minute, about as long as the quotes it's priced with.
     """
     permission_classes = []
-    CACHE_KEY = 'leaderboard:global:v2'
+    CACHE_KEY = 'leaderboard:global:v3'
     CACHE_SECONDS = 60
 
     @staticmethod
@@ -977,7 +997,10 @@ class LeaderboardView(APIView):
         """Leaderboard rows for `users` who have traded. Agent accounts are left out."""
         # Agent accounts (AI models trading over the API) rank on their own benchmark
         # leaderboards, never next to people.
-        users = list(users.filter(is_agent=False, trades__isnull=False).distinct().select_related('settings'))
+        users = users.filter(is_agent=False, trades__isnull=False)
+        if not getattr(django_settings, 'SHOW_DEMO_ACCOUNTS', False):
+            users = users.filter(is_demo=False)
+        users = list(users.distinct().select_related('settings').annotate(first_trade_at=Min('trades__executed_at')))
         stats = leaderboard_stats(users)
         return [{
             'userId': str(user.id),
@@ -988,8 +1011,23 @@ class LeaderboardView(APIView):
             'level': user.level,
             'rank': user.rank,
             'xp': user.xp,
+            'isDemo': user.is_demo,
+            'firstTradeAt': user.first_trade_at.isoformat() if user.first_trade_at else None,
             **stats[user.pk],
         } for user in users]
+
+    @staticmethod
+    def qualification(entry, now) -> dict:
+        """What an entry still needs before it can rank on the global list."""
+        min_trades = django_settings.LEADERBOARD_MIN_TRADES
+        min_days = django_settings.LEADERBOARD_MIN_DAYS
+        first = entry.get('firstTradeAt')
+        days = (now - datetime.fromisoformat(first)).days if first else 0
+        return {
+            'trades': entry['totalTrades'], 'tradesNeeded': min_trades,
+            'days': days, 'daysNeeded': min_days,
+            'qualified': entry['totalTrades'] >= min_trades and days >= min_days,
+        }
 
     def get(self, request):
         sort_by = request.query_params.get('sort', 'portfolio_return')
@@ -1000,13 +1038,8 @@ class LeaderboardView(APIView):
         scope = request.query_params.get('scope', 'global')
 
         # Get current user if authenticated
-        current_user_id = None
-        current_user = None
-        try:
-            current_user = get_user(request)
-            current_user_id = str(current_user.id)
-        except Exception:
-            pass
+        current_user = optional_user(request)
+        current_user_id = str(current_user.id) if current_user else None
 
         # Get users based on scope
         if scope == 'friends' and current_user:
@@ -1026,12 +1059,24 @@ class LeaderboardView(APIView):
                 cache.set(self.CACHE_KEY, entries, self.CACHE_SECONDS)
         entries = [{**e, 'isCurrentUser': e['userId'] == current_user_id} for e in entries]
 
-        # Sort
+        # The global list ranks only accounts with a few trades over at least a week, so
+        # one lucky trade on day one can't top it. Friends see each other regardless.
+        now = timezone.now()
+        my_progress = None
+        if scope != 'friends':
+            mine = next((e for e in entries if e['isCurrentUser']), None)
+            if current_user is not None:
+                my_progress = (self.qualification(mine, now) if mine else
+                               {'trades': 0, 'tradesNeeded': django_settings.LEADERBOARD_MIN_TRADES,
+                                'days': 0, 'daysNeeded': django_settings.LEADERBOARD_MIN_DAYS, 'qualified': False})
+            entries = [e for e in entries if self.qualification(e, now)['qualified']]
+
+        # Sort. A win rate needs a sell to exist; accounts without one go last.
         sort_keys = {
             'portfolio_return': lambda e: e['portfolioReturn'],
             'realized_profit': lambda e: e['realizedProfit'],
             'total_trades': lambda e: e['totalTrades'],
-            'win_rate': lambda e: e['winRate'],
+            'win_rate': lambda e: (e['winRate'] is not None, e['winRate'] or 0, e['closedTrades']),
             'xp': lambda e: e['xp'],
         }
         sort_fn = sort_keys.get(sort_by, sort_keys['portfolio_return'])
@@ -1047,6 +1092,8 @@ class LeaderboardView(APIView):
         return Response({
             'leaderboard': entries,
             'totalTraders': total_traders,
+            'minimums': {'trades': django_settings.LEADERBOARD_MIN_TRADES, 'days': django_settings.LEADERBOARD_MIN_DAYS},
+            'myProgress': my_progress,
         })
 
 
@@ -1098,18 +1145,15 @@ class PublicProfileView(APIView):
         # Am I (the viewer) already copying this trader?
         is_copying = False
         copy_relationship_id = None
-        try:
-            viewer = get_user(request)
-            if viewer and viewer.id != user.id:
-                rel = CopyRelationship.objects.filter(
-                    copier=viewer, leader=user,
-                    status=CopyRelationship.ACTIVE,
-                ).first()
-                if rel:
-                    is_copying = True
-                    copy_relationship_id = str(rel.id)
-        except Exception:
-            pass
+        viewer = optional_user(request)
+        if viewer and viewer.id != user.id:
+            rel = CopyRelationship.objects.filter(
+                copier=viewer, leader=user,
+                status=CopyRelationship.ACTIVE,
+            ).first()
+            if rel:
+                is_copying = True
+                copy_relationship_id = str(rel.id)
 
         return Response({
             'username': user.username,
@@ -1120,6 +1164,7 @@ class PublicProfileView(APIView):
             'rank': user.rank,
             'xp': user.xp,
             'plan': user.plan,
+            'isDemo': user.is_demo,
             'market': market,
             'currency': currency,
             'initialBalance': float(user.initial_balance),

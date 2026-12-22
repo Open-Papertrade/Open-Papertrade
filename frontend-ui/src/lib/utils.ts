@@ -110,17 +110,27 @@ export function formatCurrency(
   // For JPY, no decimal places
   const decimals = targetCurrency === 'JPY' ? 0 : 2;
 
-  if (compact && Math.abs(displayValue) >= 1000) {
-    if (Math.abs(displayValue) >= 1000000) {
-      return `${symbol}${(displayValue / 1000000).toFixed(1)}M`;
+  // The minus goes before the symbol: "-$4.32", not "$-4.32".
+  const minus = displayValue < 0 ? '-' : '';
+  const amount = Math.abs(displayValue);
+
+  if (compact && amount >= 1000) {
+    if (amount >= 1000000) {
+      return `${minus}${symbol}${(amount / 1000000).toFixed(1)}M`;
     }
-    return `${symbol}${(displayValue / 1000).toFixed(0)}K`;
+    return `${minus}${symbol}${(amount / 1000).toFixed(0)}K`;
   }
 
-  return `${symbol}${displayValue.toLocaleString(locale, {
-    minimumFractionDigits: displayValue % 1 === 0 ? 0 : decimals,
+  return `${minus}${symbol}${amount.toLocaleString(locale, {
+    minimumFractionDigits: amount % 1 === 0 ? 0 : decimals,
     maximumFractionDigits: decimals,
   })}`;
+}
+
+/** The currency sign for a symbol's own currency: "₹" for RELIANCE.NS, "$" for AAPL. */
+export function currencySymbolFor(symbol: string): string {
+  const code = getSymbolCurrency(symbol);
+  return CURRENCY_SYMBOLS[code] || code;
 }
 
 /**
@@ -159,6 +169,24 @@ export function getSymbolCurrency(symbol: string): string {
 export function formatPercent(value: number, showSign = true): string {
   const sign = showSign && value > 0 ? "+" : "";
   return `${sign}${value.toFixed(2)}%`;
+}
+
+/** The colour class for a signed amount: up, down, or none for exactly zero. */
+export function signTone(value: number): "up" | "down" | "" {
+  return value > 0 ? "up" : value < 0 ? "down" : "";
+}
+
+/** "+" for a gain, nothing for zero or a loss (a loss carries its own minus sign). */
+export function signPrefix(value: number): string {
+  return value > 0 ? "+" : "";
+}
+
+/**
+ * A win rate for display. Before the first sell there is nothing to judge, so it
+ * reads "No sells yet" (or `empty`, for tight spots) rather than a misleading 0%.
+ */
+export function formatWinRate(winRate: number | null | undefined, empty = "No sells yet"): string {
+  return winRate === null || winRate === undefined ? empty : `${winRate}%`;
 }
 
 export function formatNumber(value: number, decimals = 2): string {
@@ -220,7 +248,7 @@ export interface MarketStatus {
   displayHours: string;
 }
 
-const MARKET_SCHEDULES: Record<string, {
+export const MARKET_SCHEDULES: Record<string, {
   name: string;
   timezone: string;
   openHour: number; openMinute: number;

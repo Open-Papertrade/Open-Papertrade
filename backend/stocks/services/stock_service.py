@@ -4,10 +4,13 @@ Stock Service — Yahoo Finance for all price data.
 Finnhub is only used for real-time market status (holiday detection).
 """
 
+import hashlib
 import logging
 from typing import Optional
-from datetime import datetime, timedelta
 from dataclasses import dataclass
+
+from django.conf import settings
+from django.core.cache import cache
 
 from .base_provider import StockQuote, ProviderError, HistoricalBar
 from .finnhub_provider import FinnhubProvider
@@ -65,9 +68,15 @@ class StockService:
     (holiday detection via /stock/market-status).
 
     Features:
-    - Simple in-memory caching
+    - Caching in Django's cache, shared by every server process and the worker
     - Error tracking for debugging
     """
+
+    # Seconds each kind of answer is kept. Quotes follow STOCK_CACHE_TTL; fills never use the cache.
+    HISTORY_TTL = 300
+    FIRST_TRADE_TTL = 12 * 3600
+    MARKET_STATUS_TTL = 300
+    NEWS_TTL = 1800
 
     # Finnhub exchange codes (used only for market status)
     EXCHANGE_CODES = {
@@ -78,28 +87,31 @@ class StockService:
     def __init__(self):
         self.provider = YahooFinanceProvider()
         self._finnhub = FinnhubProvider()  # only for market status
-        self._cache: dict[str, tuple[StockQuote, datetime]] = {}
-        self._cache_ttl = timedelta(minutes=5)
-        self._history_cache: dict[str, tuple[list[HistoricalBar], datetime]] = {}
-        self._history_cache_ttl = timedelta(minutes=5)
-        self._market_status_cache: dict[str, tuple[dict, datetime]] = {}
-        self._market_status_cache_ttl = timedelta(minutes=5)
-        self._news_cache: dict[str, tuple[list[dict], datetime]] = {}
-        self._news_cache_ttl = timedelta(minutes=30)
+
+    GENERATION_KEY = 'stocks:generation'
+
+    def _key(self, kind: str, *parts: str, generation: Optional[int] = None) -> str:
+        # The generation is part of every key, so clear_cache() can drop all market data
+        # at once without touching anything else in the shared cache. Hashed so any
+        # symbol makes a safe key for every cache backend.
+        if generation is None:
+            generation = self._generation()
+        return f'stocks:{generation}:{kind}:' + hashlib.sha256(':'.join(parts).encode()).hexdigest()[:40]
+
+    def _generation(self) -> int:
+        return cache.get(self.GENERATION_KEY) or 0
+
+    @property
+    def quote_ttl(self) -> int:
+        return int(getattr(settings, 'STOCK_CACHE_TTL', 60))
 
     def _get_from_cache(self, symbol: str) -> Optional[StockQuote]:
-        """Get quote from cache if still valid."""
-        if symbol in self._cache:
-            quote, cached_at = self._cache[symbol]
-            if datetime.now() - cached_at < self._cache_ttl:
-                return quote
-            else:
-                del self._cache[symbol]
-        return None
+        """The cached quote, if one is still fresh."""
+        return cache.get(self._key('quote', symbol))
 
     def _set_cache(self, symbol: str, quote: StockQuote):
-        """Cache a quote."""
-        self._cache[symbol] = (quote, datetime.now())
+        """Cache a quote. Its timestamp says when it was fetched, so its age can be shown."""
+        cache.set(self._key('quote', symbol), quote, self.quote_ttl)
 
     def get_quote(self, symbol: str, skip_cache: bool = False) -> StockServiceResult:
         """
@@ -162,11 +174,14 @@ class StockService:
         results = {}
         symbols_to_fetch = []
 
-        # Check cache first
+        # Check cache first: one read for all of them.
         if not skip_cache:
+            generation = self._generation()
+            keys = {s.upper(): self._key('quote', s.upper(), generation=generation) for s in symbols}
+            found = cache.get_many(list(keys.values()))
             for symbol in symbols:
                 symbol = symbol.upper()
-                cached_quote = self._get_from_cache(symbol)
+                cached_quote = found.get(keys[symbol])
                 if cached_quote:
                     results[symbol] = StockServiceResult(
                         quote=cached_quote,
@@ -303,7 +318,7 @@ class StockService:
                 "name": self._finnhub.name,
                 "available": self._finnhub.is_available(),
             },
-            "cacheSize": len(self._cache),
+            "cacheSeconds": self.quote_ttl,
         }
 
     def get_market_status(self, exchange: str) -> Optional[dict]:
@@ -318,14 +333,10 @@ class StockService:
         """
         finnhub_exchange = self.EXCHANGE_CODES.get(exchange, exchange)
 
-        # Check cache
-        if finnhub_exchange in self._market_status_cache:
-            cached_data, cached_at = self._market_status_cache[finnhub_exchange]
-            if datetime.now() - cached_at < self._market_status_cache_ttl:
-                logger.debug(f"Market status cache hit for {finnhub_exchange}")
-                return cached_data
-            else:
-                del self._market_status_cache[finnhub_exchange]
+        key = self._key('market-status', finnhub_exchange)
+        cached_data = cache.get(key)
+        if cached_data is not None:
+            return cached_data
 
         # Fetch from Finnhub
         if not self._finnhub.is_available():
@@ -333,15 +344,12 @@ class StockService:
 
         data = self._finnhub.get_market_status(finnhub_exchange)
         if data:
-            self._market_status_cache[finnhub_exchange] = (data, datetime.now())
+            cache.set(key, data, self.MARKET_STATUS_TTL)
         return data
 
     def clear_cache(self):
-        """Clear the quote cache."""
-        self._cache.clear()
-        self._history_cache.clear()
-        self._market_status_cache.clear()
-        self._news_cache.clear()
+        """Forget all cached market data; the old entries expire on their own. Nothing else is touched."""
+        cache.set(self.GENERATION_KEY, self._generation() + 1, None)
 
     def get_news(self, symbol: str) -> Optional[list[dict]]:
         """
@@ -354,18 +362,14 @@ class StockService:
             List of news article dicts, or None on failure
         """
         symbol = symbol.upper()
-
-        # Check cache
-        if symbol in self._news_cache:
-            articles, cached_at = self._news_cache[symbol]
-            if datetime.now() - cached_at < self._news_cache_ttl:
-                return articles
-            else:
-                del self._news_cache[symbol]
+        key = self._key('news', symbol)
+        articles = cache.get(key)
+        if articles is not None:
+            return articles
 
         articles = self.provider.get_news(symbol)
         if articles is not None:
-            self._news_cache[symbol] = (articles, datetime.now())
+            cache.set(key, articles, self.NEWS_TTL)
         return articles
 
     def get_historical_data(self, symbol: str, period: str, interval: str) -> HistoricalDataResult:
@@ -381,22 +385,17 @@ class StockService:
             HistoricalDataResult with bars and metadata
         """
         symbol = symbol.upper()
-        cache_key = f"{symbol}:{period}:{interval}"
-
-        # Check history cache
-        if cache_key in self._history_cache:
-            bars, cached_at = self._history_cache[cache_key]
-            if datetime.now() - cached_at < self._history_cache_ttl:
-                return HistoricalDataResult(
-                    bars=bars, success=True, symbol=symbol,
-                    period=period, interval=interval, cached=True,
-                )
-            else:
-                del self._history_cache[cache_key]
+        key = self._key('history', symbol, period, interval)
+        bars = cache.get(key)
+        if bars:
+            return HistoricalDataResult(
+                bars=bars, success=True, symbol=symbol,
+                period=period, interval=interval, cached=True,
+            )
 
         bars = self.provider.get_historical_data(symbol, period, interval)
         if bars:
-            self._history_cache[cache_key] = (bars, datetime.now())
+            cache.set(key, bars, self.HISTORY_TTL)
             return HistoricalDataResult(
                 bars=bars, success=True, symbol=symbol,
                 period=period, interval=interval,
@@ -406,6 +405,19 @@ class StockService:
             bars=None, success=False, symbol=symbol,
             period=period, interval=interval,
         )
+
+    def first_trade_date(self, symbol: str) -> Optional[str]:
+        """The first day Yahoo has a daily price for (YYYY-MM-DD), or None if unknown."""
+        symbol = symbol.upper()
+        key = self._key('first-trade', symbol)
+        found = cache.get(key)
+        if found is not None:
+            return found or None
+        bars = self.provider.get_historical_data(symbol, 'max', '1d')
+        first = bars[0].time[:10] if bars else ''
+        # A failed lookup is retried sooner than a found date is refreshed.
+        cache.set(key, first, self.FIRST_TRADE_TTL if first else 300)
+        return first or None
 
 
 # Singleton instance

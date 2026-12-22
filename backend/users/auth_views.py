@@ -3,6 +3,7 @@ Authentication views for paper trading app.
 """
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.views import APIView
@@ -11,6 +12,7 @@ from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.utils import timezone
 
+from . import crypto, login_guard
 from .models import UserProfile, UserSettings, SiteSettings, generate_username
 from .email_service import send_verification_email, generate_verification_token
 from .achievement_service import award_special_achievement
@@ -188,19 +190,18 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            user = UserProfile.objects.get(email=email)
-        except UserProfile.DoesNotExist:
-            return Response(
-                {'error': 'Invalid email or password'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
+        locked = login_guard.seconds_locked(request, email)
+        if locked:
+            return login_guard.locked_response(locked)
 
-        if not user.password or not user.check_password(password):
+        user = UserProfile.objects.filter(email=email).first()
+        if user is None or not user.password or not user.check_password(password):
+            login_guard.record_failure(request, email)
             return Response(
                 {'error': 'Invalid email or password'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
+        login_guard.clear(email)
 
         # Check email verification if enabled
         site_settings = SiteSettings.load()
@@ -283,7 +284,7 @@ class VerifyEmailView(APIView):
             )
 
         try:
-            user = UserProfile.objects.get(email_verification_token=token)
+            user = UserProfile.objects.get(email_verification_token=crypto.hash_token(token))
         except UserProfile.DoesNotExist:
             return Response(
                 {'error': 'Invalid or expired verification token'},
@@ -430,11 +431,24 @@ class TwoFactorLoginVerifyView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
+        # Codes are six digits, so without a limit they could simply be tried in turn.
+        account = str(user.id)
+        locked = login_guard.seconds_locked(request, account, scope='2fa')
+        if locked:
+            return login_guard.locked_response(locked)
+
         # Try TOTP code first (6 digits)
         verified = False
-        if len(code) == 6 and code.isdigit():
-            totp = pyotp.TOTP(user.totp_secret)
-            verified = totp.verify(code, valid_window=1)
+        if len(code) == 6 and code.isdigit() and user.totp_secret:
+            try:
+                secret = crypto.decrypt(user.totp_secret, 'totp')
+            except crypto.SecretUnreadable:
+                secret = ''
+            if secret:
+                verified = pyotp.TOTP(secret).verify(code, valid_window=1)
+            # A code stays valid for up to 90 seconds; let each one sign in only once.
+            if verified and not cache.add(f'totp-used:{user.id}:{code}', True, 120):
+                verified = False
 
         # Try backup code if TOTP didn't match
         if not verified:
@@ -446,10 +460,12 @@ class TwoFactorLoginVerifyView(APIView):
                 verified = True
 
         if not verified:
+            login_guard.record_failure(request, account, scope='2fa')
             return Response(
                 {'error': 'Invalid verification code'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        login_guard.clear(account, scope='2fa')
 
         # Issue full auth cookies
         tokens = get_tokens_for_user(user)

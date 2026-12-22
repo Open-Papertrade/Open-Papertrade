@@ -32,10 +32,27 @@ class LLMResponse:
 class BaseLLMProvider(ABC):
     name: str = 'base'
     default_model: str = ''
+    # Seconds to wait for an answer, and how often to try again after a failure.
+    # None keeps the provider library's own defaults (which suit background work:
+    # long waits and automatic retries). Someone waiting at a screen needs both small.
+    timeout: Optional[float] = None
+    max_retries: Optional[int] = None
+    # With `timeout` set, how long to wait just to reach the provider.
+    connect_timeout: float = 8.0
 
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.api_key = api_key
         self.model = model or self.default_model
+
+    def client_options(self) -> dict:
+        """Timeout and retry arguments for an SDK client (Anthropic, OpenAI), when they are set."""
+        options: dict = {}
+        if self.timeout:
+            import httpx
+            options['timeout'] = httpx.Timeout(self.timeout, connect=min(self.timeout, self.connect_timeout))
+        if self.max_retries is not None:
+            options['max_retries'] = self.max_retries
+        return options
 
     @abstractmethod
     def complete(

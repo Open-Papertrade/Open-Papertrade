@@ -4,6 +4,7 @@ Examines individual trades and overall portfolio for coaching insights.
 """
 
 from __future__ import annotations
+import logging
 from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
@@ -12,6 +13,8 @@ import yfinance as yf
 import pandas as pd
 
 from .money import holding_value, trade_amount, trade_fx
+
+logger = logging.getLogger(__name__)
 
 
 def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]) -> dict:
@@ -75,7 +78,8 @@ def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]
             result["verdictScore"] += timing_score // 2
 
     except Exception:
-        pass
+        # The analysis is shown without its timing section; the reason goes to the log.
+        logger.warning('coach: day range for %s on %s unavailable', symbol, executed_at, exc_info=True)
 
     # ── 2. Context — what happened after this trade? ──
     try:
@@ -121,7 +125,7 @@ def analyze_trade(trade_dict: dict, all_trades: list[dict], holdings: list[dict]
                 }
 
     except Exception:
-        pass
+        logger.warning('coach: prices after %s on %s unavailable', symbol, executed_at, exc_info=True)
 
     # ── 3. P&L context for sells ──
     if trade_type == "SELL":
@@ -197,14 +201,16 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
             if float(sell["price"]) > avg_buy:
                 winning_sells += 1
 
-    win_rate = (winning_sells / len(sells) * 100) if sells else 0
+    win_rate = (winning_sells / len(sells) * 100) if sells else None
 
     # Trading frequency
     if total_trades >= 2:
         first_trade = min(t["executed_at"] for t in user_trades)
         last_trade = max(t["executed_at"] for t in user_trades)
         span_days = max((last_trade - first_trade).days, 1)
-        trades_per_week = total_trades / span_days * 7
+        # Over less than a week, a rate would extrapolate: five trades in an afternoon
+        # isn't 35 a week. Count at least a week.
+        trades_per_week = total_trades / max(span_days, 7) * 7
     else:
         trades_per_week = 0
         span_days = 0
@@ -249,7 +255,7 @@ def analyze_portfolio(user_trades: list[dict], holdings: list[dict], buying_powe
             "totalTrades": total_trades,
             "buys": len(buys),
             "sells": len(sells),
-            "winRate": round(win_rate, 1),
+            "winRate": round(win_rate, 1) if win_rate is not None else None,   # None before the first sell
             "totalReturnPct": round(total_return_pct, 2),
             "realizedPnl": round(total_realized_pnl, 2),
             "netWorth": round(net_worth, 2),

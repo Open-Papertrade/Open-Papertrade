@@ -7,6 +7,11 @@
  *
  * These heuristics are intentionally loose — they flag candidate
  * patterns, not confirmed ones. Users should interpret results critically.
+ *
+ * Each pattern carries `fit`: what was measured, in plain words ("Tops 0.8%
+ * apart, dip of 5.1% between"). That is shown instead of a score, because a
+ * score would read as a chance the pattern plays out, which nothing here
+ * measures. `confidence` only ranks overlapping candidates against each other.
  */
 
 import { Bar } from "./indicators";
@@ -27,7 +32,10 @@ export interface DetectedPattern {
   startIndex: number;
   endIndex: number;
   points: number[]; // bar indices that form the pattern
-  confidence: number; // 0-1
+  /** How closely the shape matches, 0-1. Only for ranking overlapping candidates; not shown. */
+  confidence: number;
+  /** What was measured, in plain words. */
+  fit: string;
 }
 
 interface Pivot {
@@ -50,6 +58,16 @@ function findPivots(bars: Bar[], lookback = 5): Pivot[] {
     else if (isLow) pivots.push({ index: i, price: bars[i].low, type: "low" });
   }
   return pivots;
+}
+
+/** `a` and `b`'s difference as a percentage of the larger, for `fit` notes. */
+function pctApart(a: number, b: number): string {
+  return `${((Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b))) * 100).toFixed(1)}%`;
+}
+
+/** A move from `from` to `to` as a percentage of `from`. */
+function pctMove(from: number, to: number): string {
+  return `${((Math.abs(to - from) / Math.abs(from)) * 100).toFixed(1)}%`;
 }
 
 /** Check if two prices are within `tolerance` (fraction, default 3%). */
@@ -88,6 +106,7 @@ function detectDoubleTops(bars: Bar[], pivots: Pivot[]): DetectedPattern[] {
         endIndex: b.index,
         points: [a.index, troughIndex, b.index],
         confidence: 1 - Math.abs(a.price - b.price) / Math.max(a.price, b.price),
+        fit: `Tops ${pctApart(a.price, b.price)} apart, with a ${pctMove(a.price, troughPrice)} dip between`,
       });
       break; // don't double-count the same first peak
     }
@@ -124,6 +143,7 @@ function detectDoubleBottoms(bars: Bar[], pivots: Pivot[]): DetectedPattern[] {
         endIndex: b.index,
         points: [a.index, peakIndex, b.index],
         confidence: 1 - Math.abs(a.price - b.price) / Math.max(a.price, b.price),
+        fit: `Lows ${pctApart(a.price, b.price)} apart, with a ${pctMove(a.price, peakPrice)} rise between`,
       });
       break;
     }
@@ -152,6 +172,7 @@ function detectHeadAndShoulders(pivots: Pivot[]): DetectedPattern[] {
       endIndex: right.index,
       points: [left.index, head.index, right.index],
       confidence: 1 - Math.abs(left.price - right.price) / Math.max(left.price, right.price),
+      fit: `Shoulders ${pctApart(left.price, right.price)} apart, head ${pctMove(left.price, head.price)} above them`,
     });
   }
   return out;
@@ -178,6 +199,7 @@ function detectInverseHeadAndShoulders(pivots: Pivot[]): DetectedPattern[] {
       endIndex: right.index,
       points: [left.index, head.index, right.index],
       confidence: 1 - Math.abs(left.price - right.price) / Math.max(left.price, right.price),
+      fit: `Shoulders ${pctApart(left.price, right.price)} apart, head ${pctMove(left.price, head.price)} below them`,
     });
   }
   return out;
@@ -233,6 +255,7 @@ function detectTriangles(bars: Bar[], pivots: Pivot[]): DetectedPattern[] {
         endIndex: lastIndex,
         points: window.map((p) => p.index),
         confidence: Math.min(1, lSlopePct / 0.1),
+        fit: `Highs level, lows rising ${(lSlopePct * 100).toFixed(1)}% across it`,
       });
     }
     // Descending triangle
@@ -245,6 +268,7 @@ function detectTriangles(bars: Bar[], pivots: Pivot[]): DetectedPattern[] {
         endIndex: lastIndex,
         points: window.map((p) => p.index),
         confidence: Math.min(1, Math.abs(hSlopePct) / 0.1),
+        fit: `Lows level, highs falling ${(Math.abs(hSlopePct) * 100).toFixed(1)}% across it`,
       });
     }
     // Symmetric: opposite slopes, converging
@@ -257,6 +281,7 @@ function detectTriangles(bars: Bar[], pivots: Pivot[]): DetectedPattern[] {
         endIndex: lastIndex,
         points: window.map((p) => p.index),
         confidence: Math.min(1, (Math.abs(hSlopePct) + Math.abs(lSlopePct)) / 0.15),
+        fit: `Highs falling ${(Math.abs(hSlopePct) * 100).toFixed(1)}%, lows rising ${(lSlopePct * 100).toFixed(1)}% across it`,
       });
     }
   }

@@ -8,11 +8,11 @@ An LLM-powered behavioral analyst that studies **your own trading history** and 
 
 ## What you can do
 
-* **Trade behavior score** — a multi-axis score across dimensions like discipline, diversification, patience, and risk management.
+* **Trading score**: five parts (risk management, timing, discipline, diversification and performance), each with the points that moved it.
 * **Pattern detection** — flags recurring behaviors (revenge trades, overtrading after wins, holding losers too long, etc.) with severity levels.
 * **Personalized tips** — LLM-generated coaching notes based on your actual trades.
 * **AI Chat** — ask the coach anything about your portfolio: "Why is my Q3 return negative?", "Am I over-concentrated in tech?", "What's my biggest weakness?"
-* **Refusal-first** — if the coach doesn't have enough data (fewer than N trades), it says so instead of guessing.
+* **Says when it can't tell yet**: with fewer than 3 trades there is no score; a letter grade needs 10 trades including 3 sells. Until then the score is an "early read", and a part with nothing to judge (no sells yet, say) shows "Not scored yet" rather than a made-up number.
 
 ## How to use it
 
@@ -21,6 +21,10 @@ An LLM-powered behavioral analyst that studies **your own trading history** and 
 You need **at least a handful of trades** for the coach to have signal. Make 5–10 paper trades over a few days before opening the coach.
 
 Sidebar → **AI Coach**.
+
+### How the score works
+
+Each part starts from a base (for example 70 for risk management) and moves by a stated number of points for each thing the coach found, such as "-15: one position is 45% of the portfolio". The coach page lists the base and every step, so you can see why a part scored what it did. The overall score is the average of the parts that could be scored.
 
 ### The four tabs
 
@@ -51,7 +55,7 @@ The coach doesn't invent things about your trading. When you ask "how am I doing
 
 ### Refusal over hallucination
 
-If the coach doesn't have enough trades to score confidently, it says so. If a question is about a stock you've never touched, it declines.
+If the coach doesn't have enough trades to score, it says so. Win rate reads "No sells yet" until you have sold something, instead of 0%. Profit in another currency that can't be converted is left out of the totals and logged, never counted at the wrong rate.
 
 ### Provider-agnostic
 
@@ -60,13 +64,9 @@ The coach uses the same LLM abstraction as Filings Research. Set `LLM_PROVIDER` 
 ## Under the hood
 
 * **Backend service**: `backend/users/coaching/` — pattern detection, scoring, tip generation.
-* **LLM abstraction**: `backend/filings/services/llm/` — reused across the coach, chart analysis, and filings.
+* **LLM abstraction**: `backend/filings/services/llm/`, shared by the coach and filings research.
 * **API**: `GET /api/users/coaching/dashboard/` bundles portfolio + patterns + scores + tips in one payload.
 * **Chat**: `POST /api/users/coaching/chat/` — carries your trade history as context.
-
-## Extended usage
-
-See `AI_COACH_GUIDE.md` in the repo root for the full coach reference — pattern definitions, scoring rubric, prompt engineering notes.
 
 ## Related
 

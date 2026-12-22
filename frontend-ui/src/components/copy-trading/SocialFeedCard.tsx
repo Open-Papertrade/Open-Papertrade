@@ -1,5 +1,7 @@
 "use client";
 
+import { formatCurrency, getSymbolCurrency } from "@/lib/utils";
+
 export interface FeedItem {
   id: string;
   trader: { username: string; name: string; avatarUrl: string | null };
@@ -69,7 +71,7 @@ export default function SocialFeedCard({ item, onCopyTrade }: Props) {
             {item.symbol}
           </span>
           <span className="text-muted">
-            @ ${item.price.toFixed(2)}
+            @ {formatCurrency(item.price, false, { currency: getSymbolCurrency(item.symbol) })}
           </span>
         </div>
 

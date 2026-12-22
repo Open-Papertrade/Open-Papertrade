@@ -176,7 +176,7 @@ docs/
 
 ## Design notes
 
-* **Feature-per-app**: `stocks/`, `users/`, `filings/` are separate Django apps. Each owns its own models, views, URLs, and services. Cross-app imports are narrow (mostly the `filings.services.llm` package, reused by AI Coach and chart analysis).
+* **Feature-per-app**: `stocks/`, `users/`, `filings/` are separate Django apps. Each owns its own models, views, URLs, and services. Cross-app imports are narrow (mostly the `filings.services.llm` package, reused by AI Coach and Model Signals).
 * **Service layer everywhere**: HTTP-facing views are thin. Business logic lives in `services/` modules that are testable in isolation and reusable from management commands.
 * **Provider abstraction is single-file**: `filings/services/llm/base.py` defines `BaseLLMProvider`, and every provider adapter is <60 lines.
 * **No framework lock-in for retrieval**: the RAG pipeline uses NumPy, `rank_bm25`, and `sentence-transformers` directly — no LangChain, no LlamaIndex. Every line of retrieval logic is inspectable.

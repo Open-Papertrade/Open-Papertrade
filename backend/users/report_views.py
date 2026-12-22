@@ -153,8 +153,8 @@ def compute_weekly_report(user):
         return_change_str = "N/A last week"
 
     # Win rate
-    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else 0
-    win_rate_detail = f"{winning} of {total_sells} trades" if total_sells > 0 else "No sells"
+    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else None    # None: no sells to judge
+    win_rate_detail = f"{winning} of {total_sells} sells" if total_sells > 0 else "No sells yet"
 
     # Best ticker
     if per_symbol_profit:
@@ -283,7 +283,7 @@ def compute_monthly_report(user, year, month):
         best_profit = 0
         best_pct = 0
 
-    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else 0
+    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else None    # None: no sells to judge
 
     # Day streak: consecutive calendar days with at least one trade
     trade_dates = sorted(set(t.executed_at.date() for t in all_user_trades), reverse=True)
@@ -365,7 +365,7 @@ def compute_yearly_report(user, year):
         _convert(float(t.total), t.currency, display_currency)
         for t in year_trades
     )
-    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else 0
+    win_rate = round((winning / total_sells * 100)) if total_sells > 0 else None    # None: no sells to judge
 
     # Best ticker
     if per_symbol_profit:

@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Loader2, BarChart3, LineChart, AreaChart } from "lucide-react";
-import { stockAPI, HistoricalBar, TimeRange } from "@/lib/api";
+import { stockAPI, HistoricalBar, HistoryCoverage, TimeRange } from "@/lib/api";
+import RangeUnavailable, { readableDate } from "@/components/chart/RangeUnavailable";
 import { chartColors, onThemeChange, token, type ChartColors } from "@/lib/theme";
+import ModelSignal from "@/components/chart/ModelSignal";
 import {
   createChart,
   IChartApi,
@@ -58,13 +60,18 @@ const areaColors = (c: ChartColors) => ({
 
 interface StockChartProps {
   symbol: string;
+  /** Called when Buy or Sell is picked from the connected model's chances on the chart. */
+  onPickSide?: (side: "BUY" | "SELL") => void;
 }
 
-export default function StockChart({ symbol }: StockChartProps) {
+export default function StockChart({ symbol, onPickSide }: StockChartProps) {
   const [timeRange, setTimeRange] = useState<TimeRange>("1M");
   const [chartType, setChartType] = useState<ChartType>("candlestick");
   const [bars, setBars] = useState<HistoricalBar[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [uncovered, setUncovered] = useState<{ coverage: HistoryCoverage; bars: HistoricalBar[] } | null>(null);
+  const [partialSince, setPartialSince] = useState<string | null>(null);
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -74,17 +81,23 @@ export default function StockChart({ symbol }: StockChartProps) {
   // with a new timeRange (which would cause a format mismatch → NaN times).
   const fetchHistory = useCallback(async () => {
     setBars([]);
+    setLoadFailed(false);
+    setUncovered(null);
+    setPartialSince(null);
     setIsLoading(true);
     try {
       const result = await stockAPI.getHistory(symbol, timeRange);
-      if (result.success && result.bars.length > 0) {
+      if (result.success && result.coverage && !result.coverage.complete && result.bars.length > 0) {
+        // The prices start after the range does: say so rather than stretch them across it.
+        setUncovered({ coverage: result.coverage, bars: result.bars });
+      } else if (result.success) {
         setBars(result.bars);
       } else {
-        setBars([]);
+        setLoadFailed(true);
       }
     } catch (error) {
       console.error("Failed to fetch history:", error);
-      setBars([]);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -281,6 +294,12 @@ export default function StockChart({ symbol }: StockChartProps) {
 
       {/* Chart area */}
       <div className="relative" style={{ height: 420 }}>
+        <ModelSignal symbol={symbol} onPick={onPickSide} />
+        {partialSince && bars.length > 0 && (
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 tag pointer-events-none">
+            Prices since {readableDate(partialSince)}
+          </div>
+        )}
         {isLoading && (
           <div
             className="absolute inset-0 z-10 flex items-center justify-center bg-paper-2/80"
@@ -290,10 +309,28 @@ export default function StockChart({ symbol }: StockChartProps) {
             <Loader2 size={24} aria-hidden="true" className="text-muted animate-spin motion-reduce:animate-none" />
           </div>
         )}
-        {!isLoading && bars.length === 0 ? (
-          <div className="empty h-full justify-center">
+        {!isLoading && bars.length === 0 && uncovered ? (
+          <RangeUnavailable
+            symbol={symbol}
+            range={timeRange}
+            coverage={uncovered.coverage}
+            onPickRange={setTimeRange}
+            onShowAnyway={() => {
+              setPartialSince(uncovered.coverage.firstDate ?? uncovered.bars[0]?.time ?? null);
+              setBars(uncovered.bars);
+            }}
+          />
+        ) : !isLoading && bars.length === 0 ? (
+          <div className="empty h-full justify-center" role={loadFailed ? "alert" : undefined}>
             <LineChart size={22} aria-hidden="true" className="text-muted" />
-            No chart data available
+            {loadFailed ? (
+              <>
+                <span>The chart for {symbol} didn&apos;t load.</span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={fetchHistory}>Try again</button>
+              </>
+            ) : (
+              <span>No price history for {symbol} in this range</span>
+            )}
           </div>
         ) : (
           <div

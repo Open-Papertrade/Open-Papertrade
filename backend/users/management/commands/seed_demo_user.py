@@ -8,6 +8,7 @@ from decimal import Decimal
 from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
+from users.xp_service import get_rank_for_xp
 from users.models import (
     UserProfile, UserSettings, Achievement, UserAchievement,
     Trade, Holding, Watchlist, PriceAlert, Friendship, LimitOrder,
@@ -80,10 +81,10 @@ class Command(BaseCommand):
             initial_balance=Decimal('100000.00'),
             plan='PRO',
             xp=2750,
-            rank='Day Trader',
-            level=7,
+            is_demo=True,
             created_at=now - timedelta(days=45),
         )
+        user.level, user.rank = get_rank_for_xp(user.xp)     # rank follows XP, as for everyone
         user.set_password(options['password'])
         user.save()
 
@@ -282,10 +283,10 @@ class Command(BaseCommand):
             initial_balance=Decimal('100000.00'),
             plan='FREE',
             xp=1200,
-            rank='Swing Trader',
-            level=4,
+            is_demo=True,
             created_at=now - timedelta(days=30),
         )
+        friend.level, friend.rank = get_rank_for_xp(friend.xp)
         friend.set_password(password)
         friend.save()
 

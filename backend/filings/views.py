@@ -1,3 +1,5 @@
+import logging
+
 from django.db.models import Count
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
@@ -77,7 +79,8 @@ def delete_filing(request, filing_id: int):
         from .services.bm25 import invalidate_cache
         invalidate_cache()
     except Exception:
-        pass
+        # Search keeps working on the old index until the next restart; worth knowing.
+        logging.getLogger(__name__).warning('filings: keyword index not refreshed', exc_info=True)
 
     return Response({
         'deleted': True,

@@ -35,6 +35,10 @@ class CookieJWTAuthentication(JWTAuthentication):
         user_id = validated_token.get('user_id')
         if not user_id:
             raise InvalidToken('Token contained no user_id claim')
+        # The token handed out between the password and the 2FA code proves only the
+        # password. It is good for finishing sign-in and nothing else.
+        if validated_token.get('is_2fa_pending'):
+            raise InvalidToken('Two-factor sign-in is not finished')
 
         try:
             return UserProfile.objects.get(id=user_id)

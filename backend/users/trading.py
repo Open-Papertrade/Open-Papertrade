@@ -95,14 +95,24 @@ def order_total(shares: Decimal, price: Decimal) -> Decimal:
 
 
 def settle(amount: Decimal, from_currency: str, to_currency: str, rounding) -> Decimal:
-    """`amount` in the account's currency. Rejects the trade when no exchange rate is known."""
+    """`amount` in the account's currency. Rejects the trade when no exchange rate, or no current one, is known."""
     try:
-        return fx.convert(amount, from_currency, to_currency, rounding)
+        converted = fx.convert(amount, from_currency, to_currency, rounding)
+        fx.require_trusted(from_currency, to_currency)
+        return converted
     except fx.FxUnavailable as missing:
         raise TradeRejected(
             'unsupported_currency',
             f'{missing.currency} can\'t be traded yet: no exchange rate is available for it.',
             currency=missing.currency,
+        ) from None
+    except fx.FxNotTrusted:
+        raise TradeRejected(
+            'fx_unavailable',
+            f'Current exchange rates can\'t be fetched right now, so trades between '
+            f'{fx.normalize(from_currency)} and {fx.normalize(to_currency)} are paused. '
+            f'Trades in {fx.normalize(to_currency)} still work. Try again in a few minutes.',
+            currency=fx.normalize(from_currency),
         ) from None
 
 
@@ -321,14 +331,13 @@ def reward_fill(user: UserProfile, trade: Trade) -> list:
     from .xp_service import award_achievement_xp, award_trade_xp
 
     new_achievements = check_achievements(user)
-    sell_price = avg_buy_price = None
+    avg_buy_price = None
     if trade.trade_type == 'SELL':
-        sell_price = float(trade.price)
         buys = Trade.objects.filter(user=user, symbol=trade.symbol, trade_type='BUY')
         total_shares = sum(float(t.shares) for t in buys)
         if total_shares > 0:
             avg_buy_price = sum(float(t.price) * float(t.shares) for t in buys) / total_shares
-    award_trade_xp(user, trade.trade_type, sell_price=sell_price, avg_buy_price=avg_buy_price)
+    award_trade_xp(user, trade, avg_buy_price=avg_buy_price)
     award_achievement_xp(user, new_achievements)
     return new_achievements
 
@@ -473,6 +482,9 @@ def try_fill_limit_order(order_id, *, now: Optional[datetime] = None,
                 prepaid=limit_reservation(order),
             )
         except TradeRejected as rejected:
+            if rejected.code == 'fx_unavailable':
+                # Exchange rates are down for now: keep the order and try again later.
+                return LimitFillOutcome('waiting', rejected.message, order=order, price=quote.price)
             # A SELL whose shares were sold some other way, or a BUY that the exchange rate
             # has since made cost more than the account can pay. Cancel it and give back
             # what was set aside.
@@ -522,8 +534,12 @@ def change_account_currency(user_id, new_currency: str) -> UserProfile:
             return user
         try:
             factor = fx.rate(old_currency, new_currency)
+            fx.require_trusted(old_currency, new_currency)
         except fx.FxUnavailable as missing:
             raise ValueError(f'No exchange rate is available for {missing.currency}.') from None
+        except fx.FxNotTrusted:
+            raise ValueError('Current exchange rates can\'t be fetched right now, so your cash can\'t be '
+                             'converted. Try again in a few minutes.') from None
 
         def converted(amount: Decimal) -> Decimal:
             return fx.convert(amount, old_currency, new_currency)

@@ -38,7 +38,7 @@ export interface BulkQuotesResponse {
 export interface ProviderStatus {
   provider: { name: string; available: boolean };
   finnhubMarketStatus: { name: string; available: boolean };
-  cacheSize: number;
+  cacheSeconds: number;
 }
 
 export interface SearchResult {
@@ -68,6 +68,16 @@ export interface HistoricalDataResponse {
   interval: string;
   count: number;
   cached: boolean;
+  /** Whether the prices reach back far enough for the range. A recent listing has no 5Y chart. */
+  coverage?: HistoryCoverage;
+}
+
+export interface HistoryCoverage {
+  complete: boolean;
+  /** The first day with a price (when the range isn't covered). */
+  firstDate?: string;
+  /** The ranges its history does fill, shortest first. */
+  availableRanges?: TimeRange[];
 }
 
 // User API types
@@ -88,6 +98,14 @@ export interface UserProfile {
   rank: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The parts of an account's value besides buying power and holdings, in the account's currency. */
+export interface AccountParts {
+  currency: string;
+  reserved: number;
+  allocated: number;
+  contributed: number;
 }
 
 export interface UserSettings {
@@ -134,6 +152,14 @@ export interface RankInfo {
   } | null;
 }
 
+/** Where the server's exchange rates come from. Money moves between currencies only when `trusted`. */
+export interface RateSource {
+  source: string;
+  label: string;
+  asOf: string | null;
+  trusted: boolean;
+}
+
 export interface LeaderboardEntry {
   position: number;
   userId: string;
@@ -147,7 +173,11 @@ export interface LeaderboardEntry {
   portfolioReturn: number;
   realizedProfit: number;
   totalTrades: number;
-  winRate: number;
+  /** Sells so far; a win rate needs at least one. */
+  closedTrades: number;
+  /** Share of sells that made money, or null before the first sell. */
+  winRate: number | null;
+  isDemo: boolean;
   isCurrentUser: boolean;
 }
 
@@ -160,6 +190,7 @@ export interface PublicProfile {
   rank: string;
   xp: number;
   plan: string;
+  isDemo: boolean;
   market: string;
   currency: string;
   initialBalance: number;
@@ -173,7 +204,8 @@ export interface PublicProfile {
   portfolioReturn: number;
   realizedProfit: number;
   totalTrades: number;
-  winRate: number;
+  closedTrades: number;
+  winRate: number | null;
   memberSince: string;
   achievements: Achievement[];
 }
@@ -182,14 +214,27 @@ export interface PublicProfile {
 export interface TraderFollow {
   id: string;
   follower: { id: string; username: string; name: string; avatarUrl: string | null };
-  leader: { id: string; username: string; name: string; avatarUrl: string | null };
+  leader: { id: string; username: string; name: string; avatarUrl: string | null; isDemo?: boolean };
   feedDelay: string;
   createdAt: string;
+}
+
+/** How far an account is from ranking on the global leaderboard. */
+export interface LeaderboardProgress {
+  trades: number;
+  tradesNeeded: number;
+  days: number;
+  daysNeeded: number;
+  qualified: boolean;
 }
 
 export interface LeaderboardResponse {
   leaderboard: LeaderboardEntry[];
   totalTraders: number;
+  /** Trades and days an account needs before it ranks on the global list. */
+  minimums?: { trades: number; days: number };
+  /** The signed-in person's progress towards those; null for visitors and on the friends list. */
+  myProgress?: LeaderboardProgress | null;
 }
 
 export interface UserStats {
@@ -198,7 +243,8 @@ export interface UserStats {
   buyingPower: number;
   initialBalance: number;
   holdingsCount: number;
-  winRate: number;
+  winRate: number | null;
+  closedTrades: number;
   memberSince: string;
   rank: RankInfo;
 }
@@ -233,6 +279,64 @@ export interface Trade {
   settledAmount?: number | null;
   settledCurrency?: string | null;
   executedAt: string;
+}
+
+/** A provider a person can connect their own AI model through. */
+export interface ModelProvider {
+  id: string;
+  name: string;
+  exampleModel: string;
+  /** Runs on the person's own machine: takes an address instead of a key. */
+  local: boolean;
+  defaultUrl: string;
+  keyHelp: string;
+}
+
+/** The connected model. The API key itself is never sent to the browser. */
+export interface ModelConnection {
+  provider: string;
+  model: string;
+  baseUrl: string | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  updatedAt: string;
+}
+
+export interface ModelConnectionState {
+  connection: ModelConnection | null;
+  providers: ModelProvider[];
+}
+
+/** One answer from the connected model: the chance a symbol is higher after `horizonDays` trading days. */
+export interface ModelSignal {
+  id: string;
+  symbol: string;
+  horizonDays: number;
+  buyChance: number;
+  sellChance: number;
+  confidence: "low" | "medium" | "high";
+  reasons: string[];
+  /** In what percent of past stretches of this length the price rose, over the last year. */
+  baseRate: number | null;
+  price: number;
+  currency: string;
+  asOf: string;
+  provider: string;
+  model: string;
+  createdAt: string;
+  /** Set once the days have passed and the answer was checked against the real price. */
+  resolved: boolean;
+  priceAfter: number | null;
+  wentUp: boolean | null;
+  calledIt: boolean | null;
+}
+
+export interface ModelSignalState {
+  signal: ModelSignal | null;
+  connected: boolean;
+  model: string | null;
+  trackRecord: { checked: number; right: number; waiting: number };
+  horizons: { days: number; label: string }[];
 }
 
 export interface WatchlistItem {
@@ -305,7 +409,7 @@ export interface FriendInfo {
   portfolioReturn?: number;
   realizedProfit?: number;
   totalTrades?: number;
-  winRate?: number;
+  winRate?: number | null;
   createdAt?: string;
 }
 
@@ -456,13 +560,6 @@ class StockAPI {
   }
 
   /**
-   * Clear the backend cache
-   */
-  async clearCache(): Promise<{ message: string }> {
-    return this.fetch('/stocks/cache/clear/', { method: 'POST' });
-  }
-
-  /**
    * Get historical OHLC data for a symbol
    */
   async getHistory(symbol: string, range: TimeRange = '1M'): Promise<HistoricalDataResponse> {
@@ -540,7 +637,7 @@ class UserAPI {
   /**
    * Get user profile and settings
    */
-  async getProfile(): Promise<{ profile: UserProfile; settings: UserSettings }> {
+  async getProfile(): Promise<{ profile: UserProfile; settings: UserSettings; account?: AccountParts }> {
     return this.fetch('/users/profile/');
   }
 
@@ -679,6 +776,7 @@ class UserAPI {
     createdAt: string;
     filledAt: string | null;
     expiresAt: string | null;
+    reservedAmount?: number | null;
   }>> {
     return this.fetch(`/users/orders/?status=${status}`);
   }
@@ -692,7 +790,7 @@ class UserAPI {
     type: 'BUY' | 'SELL';
     shares: number;
     limitPrice: number;
-  }): Promise<{ order: { id: string; type: string; orderType: string; symbol: string; name: string; shares: number; price: number; currency: string; status: string; createdAt: string; filledAt: string | null; expiresAt: string | null }; buyingPower: number }> {
+  }): Promise<{ order: { id: string; type: string; orderType: string; symbol: string; name: string; shares: number; price: number; currency: string; status: string; createdAt: string; filledAt: string | null; expiresAt: string | null; reservedAmount?: number | null }; buyingPower: number }> {
     return this.fetch('/users/orders/', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -826,6 +924,40 @@ class UserAPI {
    */
   async getCurrencies(): Promise<CurrencyData> {
     return this.fetch('/users/currency/');
+  }
+
+  /** The AI model connected to this account, and the providers on offer. */
+  async getModelConnection(): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/');
+  }
+
+  /** Connect or change the model. Leave `apiKey` out to keep the key already saved. */
+  async saveModelConnection(body: {
+    provider: string; model: string; apiKey?: string; baseUrl?: string;
+  }): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  async deleteModelConnection(): Promise<ModelConnectionState> {
+    return this.fetch('/users/model/', { method: 'DELETE' });
+  }
+
+  /** Send the connected model one short message to check it answers. */
+  async testModelConnection(): Promise<{ ok: boolean; reply: string }> {
+    return this.fetch('/users/model/test/', { method: 'POST' });
+  }
+
+  /** The latest stored answer for a symbol. Asks the model nothing. */
+  async getModelSignal(symbol: string, horizon: number): Promise<ModelSignalState> {
+    return this.fetch(`/users/signals/?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}`);
+  }
+
+  /** Ask the connected model about a symbol. `refresh` asks again even when a recent answer exists. */
+  async askModelSignal(symbol: string, horizon: number, refresh = false): Promise<ModelSignalState> {
+    return this.fetch('/users/signals/', {
+      method: 'POST',
+      body: JSON.stringify({ symbol, horizon, refresh }),
+    });
   }
 
   /**
@@ -1035,7 +1167,7 @@ class UserAPI {
   /**
    * Get exchange rates from backend
    */
-  async getExchangeRates(): Promise<{ rates: Record<string, number>; status: { cached: boolean; is_fallback: boolean } }> {
+  async getExchangeRates(): Promise<{ rates: Record<string, number>; status: { cached: boolean; is_fallback: boolean }; source?: RateSource }> {
     return this.fetch('/users/exchange-rates/');
   }
 
@@ -1044,67 +1176,6 @@ class UserAPI {
    */
   async getPublicProfile(username: string): Promise<PublicProfile> {
     return this.fetch(`/users/profile/${encodeURIComponent(username)}/public/`);
-  }
-
-  // ── Backtesting ─────────────────────────────────────────────
-
-  async getStrategies() {
-    return this.fetch('/backtesting/strategies');
-  }
-
-  async getStrategyTemplates() {
-    return this.fetch('/backtesting/strategies/templates');
-  }
-
-  async createStrategy(data: { name: string; description?: string; config: unknown }) {
-    return this.fetch('/backtesting/strategies', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-  }
-
-  async updateStrategy(id: string, data: Record<string, unknown>) {
-    return this.fetch(`/backtesting/strategies/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-  }
-
-  async deleteStrategy(id: string) {
-    return this.fetch(`/backtesting/strategies/${id}`, { method: 'DELETE' });
-  }
-
-  async cloneStrategy(id: string) {
-    return this.fetch(`/backtesting/strategies/${id}/clone`, { method: 'POST' });
-  }
-
-  async runBacktest(data: {
-    strategy_id?: string;
-    config?: unknown;
-    symbol: string;
-    start_date: string;
-    end_date: string;
-    initial_capital?: number;
-  }) {
-    return this.fetch('/backtesting/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-  }
-
-  async getBacktests(limit = 50, offset = 0) {
-    return this.fetch(`/backtesting/results?limit=${limit}&offset=${offset}`);
-  }
-
-  async getBacktest(id: string) {
-    return this.fetch(`/backtesting/results/${id}`);
-  }
-
-  async getBacktestComparison(id: string) {
-    return this.fetch(`/backtesting/results/${id}/compare`);
   }
 
   // ── AI Trade Coach ──────────────────────────────────────────

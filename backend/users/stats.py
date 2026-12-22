@@ -16,6 +16,7 @@ total, rather than several per account and per sell.
 """
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from itertools import groupby
 
@@ -23,16 +24,20 @@ from . import fx
 from .models import Trade
 from .valuation import Valuation, value_accounts
 
+logger = logging.getLogger(__name__)
+
 PROFIT_CURRENCY = 'USD'     # the currency realizedProfit is reported in
 
 
-def _to_profit_currency(currency: str, rates: dict) -> float:
+def _to_profit_currency(currency: str, rates: dict):
+    """The rate from `currency` to US dollars, or None when no rate is known (the profit is then left out)."""
     currency = fx.normalize(currency)
     if currency not in rates:
         try:
             rates[currency] = float(fx.rate(currency, PROFIT_CURRENCY))
         except fx.FxUnavailable:
-            rates[currency] = 1.0
+            logger.warning('stats: no exchange rate for %s; its profits are left out', currency)
+            rates[currency] = None
     return rates[currency]
 
 
@@ -59,16 +64,19 @@ def trade_stats(trades) -> dict:
             if buy_shares[t.symbol] > 0:
                 avg_buy_price = buy_cost[t.symbol] / buy_shares[t.symbol]
                 profit = (float(t.price) - avg_buy_price) * float(t.shares)     # in the stock's currency
-                realized_profit += profit * _to_profit_currency(getattr(t, 'currency', None), rates)
+                rate = _to_profit_currency(getattr(t, 'currency', None), rates)
+                if rate is not None:
+                    realized_profit += profit * rate
                 if float(t.price) > avg_buy_price:
                     winning_sells += 1
 
-    win_rate = (winning_sells / total_sells * 100) if total_sells > 0 else 0
     return {
         'realizedProfit': round(realized_profit, 2),
         'realizedProfitCurrency': PROFIT_CURRENCY,
         'totalTrades': len(trades),
-        'winRate': round(win_rate, 1),
+        'closedTrades': total_sells,
+        # None until there is a sell to judge: 0% would claim every sell lost money.
+        'winRate': round(winning_sells / total_sells * 100, 1) if total_sells else None,
     }
 
 

@@ -22,6 +22,8 @@ interface Props {
   onPositionSizingChange: (ps: PositionSizingConfig) => void;
   onStopLossChange: (sl: StopLossConfig | undefined) => void;
   onTakeProfitChange: (tp: TakeProfitConfig | undefined) => void;
+  /** The currency sign of the stock being tested, for fixed amounts and prices. */
+  currencySymbol?: string;
 }
 
 const PS_METHODS: PositionSizingMethod[] = [
@@ -45,7 +47,7 @@ const PS_HINTS: Record<PositionSizingMethod, string> = {
   FIXED_AMOUNT: "Fixed dollar amount per trade",
   PERCENT_PORTFOLIO: "Percentage of total equity per trade",
   PERCENT_RISK: "% of equity you're willing to lose if stop-loss hits",
-  KELLY_CRITERION: "Optimal fraction based on win rate and payoff ratio (auto-calculated after 5+ trades)",
+  KELLY_CRITERION: "Sizes from the win rate and payoff of earlier trades (10% until there are 5)",
 };
 
 // Compact fields that sit beside 32px controls.
@@ -86,6 +88,7 @@ export default function PositionSizingPanel({
   onPositionSizingChange,
   onStopLossChange,
   onTakeProfitChange,
+  currencySymbol = "$",
 }: Props) {
   return (
     <div className="flex flex-col gap-5">
@@ -136,7 +139,7 @@ export default function PositionSizingPanel({
           {positionSizing.method !== "KELLY_CRITERION" && (
             <div className="flex items-center gap-1.5 flex-1">
               {PS_UNITS[positionSizing.method] === "$" && (
-                <span className="text-xs text-muted">$</span>
+                <span className="text-xs text-muted">{currencySymbol}</span>
               )}
               <input
                 type="number"
@@ -157,7 +160,8 @@ export default function PositionSizingPanel({
           )}
           {positionSizing.method === "KELLY_CRITERION" && (
             <span className="text-xs text-muted">
-              Auto-calculated from backtest results (half-Kelly, capped at 25%)
+              Half-Kelly from the win rate and payoff of the trades so far, capped at 25% of cash.
+              The first 5 trades use 10%. After a run of losses it can size to zero and stop trading.
             </span>
           )}
         </div>
@@ -216,7 +220,7 @@ export default function PositionSizingPanel({
                 ? "%"
                 : stopLoss.type === "ATR_MULTIPLE"
                 ? "x ATR"
-                : "$"}
+                : currencySymbol}
             </span>
           </div>
         )}
@@ -275,7 +279,7 @@ export default function PositionSizingPanel({
                 ? "%"
                 : takeProfit.type === "RISK_REWARD_RATIO"
                 ? ": 1 R/R"
-                : "$"}
+                : currencySymbol}
             </span>
           </div>
         )}

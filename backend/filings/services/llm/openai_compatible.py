@@ -32,6 +32,7 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             kwargs['base_url'] = self.base_url
         if self.extra_headers:
             kwargs['default_headers'] = self.extra_headers
+        kwargs.update(self.client_options())
         return OpenAI(**kwargs)
 
     def complete(
