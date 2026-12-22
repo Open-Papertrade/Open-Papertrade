@@ -20,16 +20,16 @@ import Sidebar from "@/components/Sidebar";
 import QuickSettings from "@/components/QuickSettings";
 import { usePortfolio } from "@/context/PortfolioContext";
 import { stockAPI, StockQuote } from "@/lib/api";
-import { formatCurrency, formatPercent, formatDateTime } from "@/lib/utils";
+import { formatCurrency, formatPercent, formatDateTime, signPrefix, signTone } from "@/lib/utils";
 
 export default function Dashboard() {
   const router = useRouter();
   const {
     user,
-    totalPortfolioValue,
+    accountValue,
+    allTimeReturn,
+    allTimeReturnPercent,
     totalInvested,
-    totalReturns,
-    returnsPercent,
     dayGain,
     dayGainPercent,
     buyingPower,
@@ -82,8 +82,10 @@ export default function Dashboard() {
   const worstPerformer = performers[performers.length - 1];
 
   // Market movers from stocks
-  const gainers = [...stocks].sort((a, b) => b.changePercent - a.changePercent).slice(0, 3);
-  const losers = [...stocks].sort((a, b) => a.changePercent - b.changePercent).slice(0, 3);
+  // A stock that is up never shows as a loser: on a day when almost everything rises,
+  // the losers list is short or empty rather than padded with small gainers.
+  const gainers = stocks.filter((s) => s.changePercent > 0).sort((a, b) => b.changePercent - a.changePercent).slice(0, 3);
+  const losers = stocks.filter((s) => s.changePercent < 0).sort((a, b) => a.changePercent - b.changePercent).slice(0, 3);
 
   // Starred watchlist items
   const starredWatchlist = watchlist.filter((w) => w.starred).slice(0, 4);
@@ -129,7 +131,7 @@ export default function Dashboard() {
               {lastUpdated && (
                 <span className="text-xs text-muted tabular-nums flex items-center gap-1.5">
                   <Clock size={12} aria-hidden="true" />
-                  {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  Prices from {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </span>
               )}
             </div>
@@ -194,29 +196,26 @@ export default function Dashboard() {
 
         {/* Main Stats Row: one strip, four figures */}
         <div className="stat-strip">
-          {/* Total Portfolio */}
+          {/* Account value: cash, money set aside and holdings */}
           <div className="stat">
-            <div className="flex items-center justify-between gap-2">
-              <span className="label">Total Portfolio</span>
-              <span className="tag tag-accent">Live</span>
-            </div>
-            <span className="figure-lg">{formatCurrency(totalPortfolioValue, false)}</span>
-            <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${dayGain >= 0 ? "up" : "down"}`}>
-              {dayGain >= 0 ? <ArrowUpRight size={13} aria-hidden="true" /> : <ArrowDownRight size={13} aria-hidden="true" />}
-              {dayGain >= 0 ? "+" : ""}{formatCurrency(dayGain, false)} ({formatPercent(dayGainPercent)}) today
+            <span className="label">Account Value</span>
+            <span className="figure-lg">{formatCurrency(accountValue, false)}</span>
+            <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${signTone(dayGain)}`}>
+              {dayGain > 0 ? <ArrowUpRight size={13} aria-hidden="true" /> : dayGain < 0 ? <ArrowDownRight size={13} aria-hidden="true" /> : null}
+              {signPrefix(dayGain)}{formatCurrency(dayGain, false)} ({formatPercent(dayGainPercent)}) today
             </span>
           </div>
 
           {/* Total Returns / Total Invested */}
           {settings.showProfitLoss ? (
             <div className="stat">
-              <span className="label">Total Returns</span>
-              <span className={`figure-lg ${totalReturns >= 0 ? "up" : "down"}`}>
-                {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns, false)}
+              <span className="label">All-time Return</span>
+              <span className={`figure-lg ${signTone(allTimeReturn)}`}>
+                {signPrefix(allTimeReturn)}{formatCurrency(allTimeReturn, false)}
               </span>
-              <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${totalReturns >= 0 ? "up" : "down"}`}>
-                {totalReturns >= 0 ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />}
-                {formatPercent(returnsPercent)} all time
+              <span className={`flex items-center gap-1 text-xs font-medium tabular-nums ${signTone(allTimeReturn)}`}>
+                {allTimeReturn > 0 ? <TrendingUp size={13} aria-hidden="true" /> : allTimeReturn < 0 ? <TrendingDown size={13} aria-hidden="true" /> : null}
+                {formatPercent(allTimeReturnPercent)} on money put in
               </span>
             </div>
           ) : (
@@ -360,9 +359,9 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="label">Portfolio Change</span>
-                    <span className={`text-lg font-semibold tabular-nums ${totalReturns >= 0 ? "up" : "down"}`}>
-                      {totalReturns >= 0 ? "+" : ""}{formatCurrency(totalReturns, false)}
+                    <span className="label">All-time Return</span>
+                    <span className={`text-lg font-semibold tabular-nums ${signTone(allTimeReturn)}`}>
+                      {signPrefix(allTimeReturn)}{formatCurrency(allTimeReturn, false)}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
@@ -389,24 +388,26 @@ export default function Dashboard() {
 
                 <div className="grid grid-cols-2 divide-x divide-rule">
                   {[
-                    { title: "Top Gainers", list: gainers },
-                    { title: "Top Losers", list: losers },
+                    { title: "Top Gainers", list: gainers, none: "Nothing in this list is up today" },
+                    { title: "Top Losers", list: losers, none: "Nothing in this list is down today" },
                   ].map((col) => (
                     <div key={col.title} className="p-3">
                       <div className="label px-2 mb-2">{col.title}</div>
                       <div className="flex flex-col">
                         {col.list.length > 0 ? col.list.map((stock) => (
-                          <div
+                          <Link
                             key={stock.symbol}
-                            onClick={() => router.push(`/trade?symbol=${stock.symbol}`)}
-                            className="flex items-center justify-between min-h-10 px-2 rounded-md hover:bg-paper-3 cursor-pointer transition-colors"
+                            href={`/trade?symbol=${stock.symbol}`}
+                            className="flex items-center justify-between min-h-10 px-2 rounded-md hover:bg-paper-3 transition-colors"
                           >
                             <span className="ticker text-sm">{stock.symbol}</span>
-                            <span className={`text-sm font-medium tabular-nums ${stock.changePercent >= 0 ? "up" : "down"}`}>
+                            <span className={`text-sm font-medium tabular-nums ${signTone(stock.changePercent)}`}>
                               {formatPercent(stock.changePercent)}
                             </span>
-                          </div>
-                        )) : (
+                          </Link>
+                        )) : stocks.length > 0 ? (
+                          <p className="px-2 py-1 text-sm text-muted">{col.none}</p>
+                        ) : (
                           <div className="flex flex-col gap-2 px-2 py-1" role="status">
                             <span className="visually-hidden">Loading…</span>
                             <span className="skeleton h-4 w-3/4" />

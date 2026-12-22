@@ -21,20 +21,22 @@ import {
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import { usePortfolio } from "@/context/PortfolioContext";
-import { formatCurrency, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatPercent, signPrefix, signTone } from "@/lib/utils";
+import { todaysChange } from "@/lib/dayChange";
 
 export default function PortfolioPage() {
   const router = useRouter();
   const {
     holdings,
-    totalPortfolioValue,
+    holdingsValue,
     totalInvested,
-    totalReturns,
-    returnsPercent,
+    unrealizedGain,
+    unrealizedGainPercent,
     dayGain,
     dayGainPercent,
     buyingPower,
     getStockBySymbol,
+    transactions,
     isLoading,
     error,
     lastUpdated,
@@ -60,7 +62,11 @@ export default function PortfolioPage() {
       // Use change data from holding (set during refresh) or fallback to stock
       const change = holding.change ?? stock?.change ?? 0;
       const changePercent = holding.changePercent ?? stock?.changePercent ?? 0;
-      const dayChange = change * holding.shares;
+      // Today's gain on this position, with shares bought today counted from their buy price.
+      const dayChange = todaysChange(
+        { symbol: holding.symbol, shares: holding.shares, price: currentPrice, change },
+        transactions, new Date(),
+      ).amount;
 
       return {
         ...holding,
@@ -74,7 +80,7 @@ export default function PortfolioPage() {
         currency: holding.currency || stock?.currency || "USD",
       };
     });
-  }, [holdings, getStockBySymbol]);
+  }, [holdings, getStockBySymbol, transactions]);
 
   // Sort by value for allocation
   const sortedByValue = useMemo(
@@ -115,15 +121,15 @@ export default function PortfolioPage() {
 
   // Calculate allocation percentages
   const allocations = useMemo(() => {
-    if (totalPortfolioValue === 0) return [];
+    if (holdingsValue === 0) return [];
     return sortedByValue.slice(0, 6).map((h, i) => ({
       symbol: h.symbol,
       name: h.name,
       value: h.value,
-      percent: (h.value / totalPortfolioValue) * 100,
+      percent: (h.value / holdingsValue) * 100,
       color: COLORS[i % COLORS.length],
     }));
-  }, [sortedByValue, totalPortfolioValue]);
+  }, [sortedByValue, holdingsValue]);
 
   // "Others" category if more than 6 holdings
   const othersValue = useMemo(() => {
@@ -234,25 +240,23 @@ export default function PortfolioPage() {
 
         {/* Summary Row: one stat strip */}
         <div className="stat-strip">
-          {/* Total Value */}
+          {/* Holdings at market prices (the dashboard shows the whole account) */}
           <div className={summaryCard}>
-            <span className="label">Total Value
+            <span className="label">Holdings Value
             </span>
             <span className="figure-lg">
-              {formatCurrency(totalPortfolioValue, false, { convertFromUSD: false })}
+              {formatCurrency(holdingsValue, false, { convertFromUSD: false })}
             </span>
             <span
-              className={`flex items-center gap-1 text-xs font-medium tabular-nums ${
-                dayGain >= 0 ? "up" : "down"
-              }`}
+              className={`flex items-center gap-1 text-xs font-medium tabular-nums ${signTone(dayGain)}`}
             >
-              {dayGain >= 0 ? (
+              {dayGain > 0 ? (
                 <ArrowUpRight size={14} aria-hidden="true" />
-              ) : (
+              ) : dayGain < 0 ? (
                 <ArrowDownRight size={14} aria-hidden="true" />
-              )}
+              ) : null}
               <span>
-                {dayGain >= 0 ? "+" : ""}
+                {signPrefix(dayGain)}
                 {formatCurrency(dayGain, false, { convertFromUSD: false })} today
               </span>
             </span>
@@ -261,14 +265,14 @@ export default function PortfolioPage() {
           {/* Total Returns (shown) / Total Invested (when P/L hidden) */}
           {settings.showProfitLoss ? (
             <div className={summaryCard}>
-              <span className="label">Total Returns
+              <span className="label">Unrealized Gain
               </span>
-              <span className={`figure-lg ${totalReturns >= 0 ? "up" : "down"}`}>
-                {totalReturns >= 0 ? "+" : ""}
-                {formatCurrency(totalReturns, false, { convertFromUSD: false })}
+              <span className={`figure-lg ${signTone(unrealizedGain)}`}>
+                {signPrefix(unrealizedGain)}
+                {formatCurrency(unrealizedGain, false, { convertFromUSD: false })}
               </span>
               <span className="text-xs text-muted tabular-nums">
-                {formatPercent(returnsPercent)} all time
+                {formatPercent(unrealizedGainPercent)} on what you hold now
               </span>
             </div>
           ) : (
@@ -345,8 +349,6 @@ export default function PortfolioPage() {
                 </thead>
                 <tbody>
                   {holdingsWithPL.map((holding) => {
-                    const isPositive = holding.pl >= 0;
-                    const isDayPositive = holding.dayChange >= 0;
 
                     return (
                       <tr
@@ -389,8 +391,7 @@ export default function PortfolioPage() {
                               sourceCurrency: holding.currency,
                             })}
                           </div>
-                          <div className={`text-xs ${isDayPositive ? "up" : "down"}`}>
-                            {isDayPositive ? "+" : ""}
+                          <div className={`text-xs ${signTone(holding.dayChangePercent)}`}>
                             {formatPercent(holding.dayChangePercent)}
                           </div>
                         </td>
@@ -405,13 +406,13 @@ export default function PortfolioPage() {
                         {/* P/L */}
                         {settings.showProfitLoss && (
                           <td className={`${td} num`}>
-                            <div className={`font-medium ${isPositive ? "up" : "down"}`}>
-                              {isPositive ? "+" : ""}
+                            <div className={`font-medium ${signTone(holding.pl)}`}>
+                              {signPrefix(holding.pl)}
                               {formatCurrency(holding.pl, false, {
                                 sourceCurrency: holding.currency,
                               })}
                             </div>
-                            <div className={`text-xs ${isPositive ? "up" : "down"}`}>
+                            <div className={`text-xs ${signTone(holding.pl)}`}>
                               {formatPercent(holding.plPercent)}
                             </div>
                           </td>
@@ -473,7 +474,7 @@ export default function PortfolioPage() {
                         fill="none"
                         style={{ stroke: "var(--color-rule-2)" }}
                         strokeWidth="12"
-                        strokeDasharray={`${((othersValue / totalPortfolioValue) * 100 / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
+                        strokeDasharray={`${((othersValue / holdingsValue) * 100 / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
                         strokeDashoffset={-allocations.reduce((sum, a) => sum + (a.percent / 100) * (2 * Math.PI * 40), 0)}
                       />
                     )}
@@ -516,7 +517,7 @@ export default function PortfolioPage() {
                         </span>
                       </div>
                       <span className="text-xs text-muted tabular-nums">
-                        {((othersValue / totalPortfolioValue) * 100).toFixed(1)}%
+                        {((othersValue / holdingsValue) * 100).toFixed(1)}%
                       </span>
                     </div>
                   )}

@@ -70,9 +70,18 @@ class UserProfileView(APIView):
         if not hasattr(user, 'settings'):
             UserSettings.objects.create(user=user)
 
+        # The parts of the account's value that aren't buying power or holdings, so the app
+        # can show the whole account. No prices are needed for these.
+        valuation = value_account(user, quotes={})
         return Response({
             'profile': user.to_dict(),
             'settings': user.settings.to_dict(),
+            'account': {
+                'currency': valuation.currency,
+                'reserved': float(valuation.reserved),        # pending BUY limit orders
+                'allocated': float(valuation.allocated),      # copy trading
+                'contributed': float(valuation.contributed),  # starting balance plus transfers in, minus out
+            },
         })
 
     def patch(self, request):

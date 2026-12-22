@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { todaysChange } from "@/lib/dayChange";
 import { Stock, Holding, Transaction, WatchlistItem, PriceAlert, Order, User } from "@/types";
 import { APP_CONFIG } from "@/config/app";
 import { stockAPI, userAPI, StockQuote } from "@/lib/api";
@@ -60,11 +61,21 @@ interface PortfolioContextType {
   error: string | null;
   lastUpdated: Date | null;
 
-  // Computed values
-  totalPortfolioValue: number;
+  // Computed values, all in the account's currency.
+  /** Everything the account is worth: buying power, money set aside, and holdings at market prices. */
+  accountValue: number;
+  /** Account value minus what was put in (the starting balance and transfers), so it counts sold gains too. */
+  allTimeReturn: number;
+  allTimeReturnPercent: number;
+  /** Money held back from buying power: pending BUY limit orders and copy-trading allocations. */
+  setAside: number;
+  /** Holdings at market prices. */
+  holdingsValue: number;
+  /** What the current holdings cost. */
   totalInvested: number;
-  totalReturns: number;
-  returnsPercent: number;
+  /** Holdings value minus what they cost: gains not yet sold. */
+  unrealizedGain: number;
+  unrealizedGainPercent: number;
   buyingPower: number;
   dayGain: number;
   dayGainPercent: number;
@@ -129,6 +140,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [alerts, setAlerts] = useState<PriceAlert[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  // From the profile: copy-trading allocations and money put in. Null until loaded.
+  const [accountParts, setAccountParts] = useState<{ allocated: number; contributed: number } | null>(null);
 
   // Trading settings state
   const [settings, setSettings] = useState<TradingSettings>({
@@ -187,6 +200,10 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         userAPI.getExchangeRates().catch(() => null),
       ]);
       if (ratesRes?.rates) setExchangeRates(ratesRes.rates);
+
+      if (profileRes.account) {
+        setAccountParts({ allocated: profileRes.account.allocated, contributed: profileRes.account.contributed });
+      }
 
       // Update user profile
       setUser({
@@ -250,6 +267,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         createdAt: o.createdAt,
         filledAt: o.filledAt,
         expiresAt: o.expiresAt,
+        reservedAmount: o.reservedAmount ?? null,
       })));
 
       // Collect all symbols that need current prices
@@ -475,7 +493,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const interval = setInterval(refreshPrices, 300000); // 5 minutes (matches backend cache TTL)
+    const interval = setInterval(refreshPrices, 60000); // 1 minute, the backend quote cache (STOCK_CACHE_TTL)
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMaintenance, holdings.length, watchlist.length]); // Re-evaluate when data presence changes
@@ -493,21 +511,31 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     return sum + convertCurrency(invested, holdingCurrency, currency);
   }, 0);
 
-  // Total portfolio = current market value of holdings only
-  const totalPortfolioValue = holdingsValue;
+  // Pending BUY orders hold money back from buying power; it still belongs to the account.
+  const reserved = orders.reduce(
+    (sum, o) => (o.status === "PENDING" && o.type === "BUY" ? sum + (o.reservedAmount ?? 0) : sum), 0);
+  const setAside = reserved + (accountParts?.allocated ?? 0);
+  const accountValue = user.buyingPower + setAside + holdingsValue;
+  const contributed = accountParts?.contributed ?? 0;
+  const allTimeReturn = contributed > 0 ? accountValue - contributed : 0;
+  const allTimeReturnPercent = contributed > 0 ? (allTimeReturn / contributed) * 100 : 0;
 
-  // Returns = unrealized P&L on holdings
-  const totalReturns = holdingsValue - totalInvested;
-  const returnsPercent = totalInvested > 0 ? (totalReturns / totalInvested) * 100 : 0;
+  // Gains on what is held now, not yet sold
+  const unrealizedGain = holdingsValue - totalInvested;
+  const unrealizedGainPercent = totalInvested > 0 ? (unrealizedGain / totalInvested) * 100 : 0;
 
+  // Today's gain on what is held: shares bought today count from their buy price, not
+  // from yesterday's close (positions sold out completely today aren't included).
   const dayGain = holdings.reduce((sum, h) => {
-    const change = h.change || 0;
-    const gain = change * h.shares;
-    const holdingCurrency = h.currency || 'USD';
-    return sum + convertCurrency(gain, holdingCurrency, currency);
+    const { amount } = todaysChange(
+      { symbol: h.symbol, shares: h.shares, price: h.currentPrice, change: h.change || 0 },
+      transactions, new Date(),
+    );
+    return sum + convertCurrency(amount, h.currency || 'USD', currency);
   }, 0);
 
-  const dayGainPercent = totalPortfolioValue > 0 ? (dayGain / (totalPortfolioValue - dayGain)) * 100 : 0;
+  // The day's move as a share of the whole account at yesterday's close.
+  const dayGainPercent = accountValue - dayGain > 0 ? (dayGain / (accountValue - dayGain)) * 100 : 0;
 
   const getStockBySymbol = useCallback(
     (symbol: string) => {
@@ -633,6 +661,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
           createdAt: result.order.createdAt,
           filledAt: result.order.filledAt,
           expiresAt: result.order.expiresAt,
+          reservedAmount: result.order.reservedAmount ?? null,
         };
         setOrders(prev => [newOrder, ...prev]);
 
@@ -768,10 +797,15 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       setCurrencySymbol(symbol);
       setExchangeRate(rate);
       setCurrentCurrency({ code: result.currency, symbol, rate });
-      // The server converted the account's cash to the new currency.
-      const convertedBuyingPower = result.buyingPower;
-      if (typeof convertedBuyingPower === "number") {
-        setUser(prev => ({ ...prev, buyingPower: convertedBuyingPower }));
+      // The server converted the account's cash and the money put in to the new currency.
+      // Both must change together: the all-time return is the account's value minus the
+      // money put in, so a stale dollar amount here shows a rupee account as a huge gain.
+      const { buyingPower: convertedCash, initialBalance: convertedContributed } = result;
+      if (typeof convertedCash === "number") {
+        setUser(prev => ({ ...prev, buyingPower: convertedCash }));
+      }
+      if (typeof convertedContributed === "number") {
+        setAccountParts(prev => (prev ? { ...prev, contributed: convertedContributed } : prev));
       }
       toast.success(
         "Currency updated",
@@ -831,10 +865,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         isLoading,
         error,
         lastUpdated,
-        totalPortfolioValue,
+        accountValue,
+        allTimeReturn,
+        allTimeReturnPercent,
+        setAside,
+        holdingsValue,
         totalInvested,
-        totalReturns,
-        returnsPercent,
+        unrealizedGain,
+        unrealizedGainPercent,
         buyingPower: user.buyingPower,
         dayGain,
         dayGainPercent,

@@ -90,6 +90,14 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+/** The parts of an account's value besides buying power and holdings, in the account's currency. */
+export interface AccountParts {
+  currency: string;
+  reserved: number;
+  allocated: number;
+  contributed: number;
+}
+
 export interface UserSettings {
   notifications: {
     priceAlerts: boolean;
@@ -598,7 +606,7 @@ class UserAPI {
   /**
    * Get user profile and settings
    */
-  async getProfile(): Promise<{ profile: UserProfile; settings: UserSettings }> {
+  async getProfile(): Promise<{ profile: UserProfile; settings: UserSettings; account?: AccountParts }> {
     return this.fetch('/users/profile/');
   }
 
@@ -737,6 +745,7 @@ class UserAPI {
     createdAt: string;
     filledAt: string | null;
     expiresAt: string | null;
+    reservedAmount?: number | null;
   }>> {
     return this.fetch(`/users/orders/?status=${status}`);
   }
@@ -750,7 +759,7 @@ class UserAPI {
     type: 'BUY' | 'SELL';
     shares: number;
     limitPrice: number;
-  }): Promise<{ order: { id: string; type: string; orderType: string; symbol: string; name: string; shares: number; price: number; currency: string; status: string; createdAt: string; filledAt: string | null; expiresAt: string | null }; buyingPower: number }> {
+  }): Promise<{ order: { id: string; type: string; orderType: string; symbol: string; name: string; shares: number; price: number; currency: string; status: string; createdAt: string; filledAt: string | null; expiresAt: string | null; reservedAmount?: number | null }; buyingPower: number }> {
     return this.fetch('/users/orders/', {
       method: 'POST',
       body: JSON.stringify(data),

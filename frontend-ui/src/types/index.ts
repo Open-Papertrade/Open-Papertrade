@@ -65,6 +65,8 @@ export interface Order {
   createdAt: string;
   filledAt: string | null;
   expiresAt: string | null;
+  /** Buying power set aside for a pending BUY, in the account's currency. */
+  reservedAmount?: number | null;
 }
 
 export interface User {
